@@ -87,7 +87,83 @@ function initStudio() {
     settingsDialog: document.getElementById("settings-dialog"),
     modalModelName: document.getElementById("modal-model-name"),
     modalKeyStatus: document.getElementById("modal-key-status"),
+    themeToggleBtn: document.getElementById("theme-toggle-btn"),
+    themeSystemLabel: document.getElementById("theme-system-label"),
+    themeRadios: document.querySelectorAll('input[name="theme-preference"]'),
+    colorSchemeMeta: document.querySelector('meta[name="color-scheme"]'),
   };
+
+  const COLOR_SCHEME_KEY = "color-scheme";
+  const darkMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function getStoredTheme() {
+    try {
+      const value = window.localStorage.getItem(COLOR_SCHEME_KEY);
+      return value === "light" || value === "dark" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function setStoredTheme(value) {
+    try {
+      if (value === "light" || value === "dark") {
+        window.localStorage.setItem(COLOR_SCHEME_KEY, value);
+      } else {
+        window.localStorage.removeItem(COLOR_SCHEME_KEY);
+      }
+    } catch {
+      // Ignore storage access errors while still applying in-page scheme.
+    }
+  }
+
+  function getSystemTheme() {
+    return darkMediaQuery.matches ? "dark" : "light";
+  }
+
+  function getEffectiveTheme(stored = getStoredTheme()) {
+    return stored || getSystemTheme();
+  }
+
+  function syncThemeControls(stored = getStoredTheme()) {
+    const sys = getSystemTheme();
+    const effective = getEffectiveTheme(stored);
+    if (els.colorSchemeMeta) {
+      els.colorSchemeMeta.setAttribute("content", stored || "light dark");
+    }
+    if (els.themeToggleBtn) {
+      const nextLabel = effective === "dark" ? "Light mode" : "Dark mode";
+      els.themeToggleBtn.textContent = nextLabel;
+      els.themeToggleBtn.setAttribute(
+        "aria-label",
+        effective === "dark" ? "Switch to light theme" : "Switch to dark theme",
+      );
+    }
+    if (els.themeSystemLabel) {
+      els.themeSystemLabel.textContent = `System (${sys})`;
+    }
+    const targetRadio = stored || "system";
+    for (const radio of els.themeRadios) {
+      radio.checked = radio.value === targetRadio;
+    }
+  }
+
+  function applyThemePreference(pref) {
+    const value = pref === "light" || pref === "dark" ? pref : null;
+    setStoredTheme(value);
+    syncThemeControls(value);
+  }
+
+  function toggleRenderedTheme() {
+    const currentEffective = getEffectiveTheme();
+    const target = currentEffective === "dark" ? "light" : "dark";
+    // Revert to "light dark" (unset override) when toggling back to the OS preference.
+    if (target === getSystemTheme()) {
+      applyThemePreference(null);
+    } else {
+      applyThemePreference(target);
+    }
+  }
 
   const state = {
     settings: { model: "", key_configured: false },
@@ -1029,10 +1105,29 @@ function initStudio() {
     });
 
     window.addEventListener("resize", setNarrowLayoutDefaults);
+    if (els.themeToggleBtn) {
+      els.themeToggleBtn.addEventListener("click", toggleRenderedTheme);
+    }
+    for (const radio of els.themeRadios) {
+      radio.addEventListener("change", () => {
+        if (radio.checked) {
+          applyThemePreference(radio.value);
+        }
+      });
+    }
+    darkMediaQuery.addEventListener("change", () => {
+      syncThemeControls();
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key === COLOR_SCHEME_KEY || event.key === null) {
+        syncThemeControls();
+      }
+    });
     wireDialogBehavior();
   }
 
   async function bootstrap() {
+    syncThemeControls();
     setNarrowLayoutDefaults();
     bindEvents();
     updateInstructionsCounter();

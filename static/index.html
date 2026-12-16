@@ -3,8 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>Multi-Agent Sequential Workflow Studio</title>
     <link rel="icon" href="data:," />
+    <script src="/static/js/theme-init.js"></script>
     <link rel="stylesheet" href="/static/css/tokens.css" />
     <link rel="stylesheet" href="/static/css/base.css" />
     <link rel="stylesheet" href="/static/css/components.css" />
@@ -46,7 +48,15 @@
           </div>
 
           <div class="sidebar-footer">
-            <button id="open-settings-btn" type="button" class="btn btn-secondary btn-full">
+            <button
+              id="theme-toggle-btn"
+              type="button"
+              class="btn btn-secondary btn-compact"
+              aria-label="Switch color theme"
+            >
+              Dark mode
+            </button>
+            <button id="open-settings-btn" type="button" class="btn btn-secondary btn-compact">
               Settings
             </button>
           </div>
@@ -351,6 +361,25 @@
           <div class="settings-row">
             <dt>API key status</dt>
             <dd id="modal-key-status">Checking...</dd>
+          </div>
+          <div class="settings-row settings-row-appearance">
+            <dt>Appearance</dt>
+            <dd>
+              <div class="theme-segmented" role="radiogroup" aria-label="Appearance theme">
+                <label class="theme-option">
+                  <input type="radio" name="theme-preference" value="system" checked />
+                  <span id="theme-system-label">System</span>
+                </label>
+                <label class="theme-option">
+                  <input type="radio" name="theme-preference" value="light" />
+                  <span>Light</span>
+                </label>
+                <label class="theme-option">
+                  <input type="radio" name="theme-preference" value="dark" />
+                  <span>Dark</span>
+                </label>
+              </div>
+            </dd>
           </div>
         </dl>
         <p class="helper-text">

@@ -58,7 +58,7 @@ flowchart LR
 ![Workspace empty state with presets and run form](docs/screenshots/workspace-empty.png)
 
 <details>
-<summary><strong>Responsive Narrow Viewport (430px)</strong></summary>
+<summary><strong>Responsive Narrow Viewport</strong></summary>
 
 ![Responsive narrow viewport layout](docs/screenshots/workspace-narrow.png)
 

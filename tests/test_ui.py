@@ -27,6 +27,9 @@ def test_index_has_no_cdn_links_or_inline_handlers(tmp_path: Path) -> None:
 
     assert "/static/vendor/marked.min.js" in html
     assert "/static/vendor/purify.min.js" in html
+    assert "/static/js/theme-init.js" in html
+    assert '<meta name="color-scheme" content="light dark"' in html
+    assert 'id="theme-toggle-btn"' in html
     assert '<dialog id="settings-dialog"' in html
     assert 'role="dialog"' not in html
     assert "aria-modal=" not in html
@@ -54,11 +57,16 @@ def test_all_static_assets_and_vendor_bundles_served(tmp_path: Path) -> None:
             "/static/js/markdown.js",
             "/static/js/components.js",
             "/static/js/main.js",
+            "/static/js/theme-init.js",
         )
         for path in paths:
             resp = client.get(path)
             assert resp.status_code == 200, path
             assert len(resp.content) > 50, path
+
+        tokens_css = client.get("/static/css/tokens.css").text
+        assert "color-scheme: light dark;" in tokens_css
+        assert "light-dark(" in tokens_css
 
         base_css = client.get("/static/css/base.css").text
         assert "[hidden]" in base_css

@@ -17,23 +17,26 @@ The Studio is a quiet workbench for watching three agent chats hand work to one 
 
 ## 2. Colors
 
-Light theme only for MVP **[A]**.
+Light and dark themes via `color-scheme: light dark` and CSS `light-dark()` tokens (defaulting to the user's system preference, with a sidebar quick toggle and System / Light / Dark override inside Settings).
 
-| Token | Value | Use |
-|---|---|---|
-| `bg` | `#F6F7F9` | Page background |
-| `surface` | `#FFFFFF` | Panels, inputs |
-| `ink` | `#17212B` | Primary text |
-| `muted` | `#52606D` | Secondary text |
-| `line` | `#D5DBE1` | Decorative dividers |
-| `control-line` | `#7B8794` | Input and secondary button borders |
-| `action` | `#1F4FD8` | Primary buttons, links, focus, running |
-| `carry` | `#0F766E` | Carryover thread and labels only |
-| `success` | `#1B7F4B` | Completed, approved |
-| `warning` | `#8A5A00` | Needs review, fallback used |
-| `danger` | `#B42318` | Failed, destructive actions |
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `bg` | `#EEF2F7` | `#0B1120` | Page background canvas |
+| `surface` | `#FFFFFF` | `#11192C` | Primary panels |
+| `surface-elevated` | `#F8FAFC` | `#17223B` | Inputs, stage cards, summary boxes |
+| `sidebar-bg` | `#F4F7FB` | `#0F172A` | Left navigation & run history panel |
+| `ink` | `#0F172A` | `#E2E8F0` | Primary text |
+| `muted` | `#475569` | `#94A3B8` | Secondary text |
+| `line` | `#D6DFE9` | `#25324B` | Dividers and panel borders |
+| `control-line` | `#94A3B8` | `#3B4E70` | Input and secondary borders |
+| `action` | `#1D4ED8` | `#60A5FA` | Links, focus, active tabs, running accent |
+| `action-bg` | `#1D4ED8` | `#2563EB` | Primary action button fill |
+| `carry` | `#0F766E` | `#2DD4BF` | Carryover thread and labels |
+| `success` | `#15803D` | `#34D399` | Completed, approved |
+| `warning` | `#9A5B00` | `#FBBF24` | Needs review, fallback warning |
+| `danger` | `#B91C1C` | `#F87171` | Failed, destructive actions |
 
-Status is always shown with an icon and a word, never color alone.
+Status is always rendered as a tinted pill with an icon and a word, never color alone. Forced Colors Mode preserves explicit borders and disables decorative shadows.
 
 ## 3. Typography
 
@@ -51,10 +54,10 @@ Fallbacks are `system-ui`, `Georgia` and `monospace`. Sentence case everywhere. 
 ## 4. Spacing and layout
 
 - Spacing scale: 4, 8, 12, 16, 24, 32, 48 px.
-- Radius: 6 px for controls, 8 px for panels.
-- Panels use a 1 px `line` border and no shadow.
-- Maximum page width: 1200 px. Report line length: 72 characters.
-- Desktop layout: 240 px history sidebar, flexible run area, report panel (see section 12).
+- Radius: 6 px for controls, 10 px for panels, 999 px for status pills.
+- Panels use a 1 px `line` border and subtle surface elevation shadow.
+- Maximum page width: 1320 px. Report line length: 72 characters.
+- Desktop layout: 256 px sticky history sidebar, flexible run area, report panel (see section 12).
 
 ## 5. Reusable components
 
@@ -71,7 +74,7 @@ Fallbacks are `system-ui`, `Georgia` and `monospace`. Sentence case everywhere. 
 | Data table | Ticker, price with currency, 30-day change with sign, as-of date. |
 | Report viewer | Preview and Markdown tabs; copy and download `.md`. |
 | Notice | Info, warning or error, with a next step. |
-| Settings modal | Read-only model name and connection status. Never shows the key. |
+| Settings modal | Read-only model name, key status, and System/Light/Dark appearance picker. Never shows the key. |
 | Preset button | Fills the run form with an example comparison. |
 
 ## 6. Navigation and forms
@@ -178,7 +181,7 @@ Tables and code scroll inside their own container. Touch targets are at least 44
 
 ## 14. Decisions needing approval
 
-1. Light theme only.
+1. Light and dark color schemes defaulting to OS preference with manual toggle and Settings override.
 2. Limits: 5 tickers, 500 characters, 3 revisions, one active run.
 3. Human-in-the-loop on by default.
 4. **Retry run** restarts all three stages.

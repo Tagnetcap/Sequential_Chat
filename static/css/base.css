@@ -21,6 +21,7 @@ body {
   font-size: var(--text-body-size);
   line-height: var(--text-body-height);
   font-weight: 400;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -88,6 +89,7 @@ pre,
 
 /* Workspace grid shell: >=1200px sidebar | run area | report panel */
 .studio-shell {
+  width: 100%;
   max-width: var(--layout-max-width);
   margin: 0 auto;
   min-height: 100vh;
@@ -118,6 +120,10 @@ pre,
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
+  max-width: 100%;
+  position: sticky;
+  top: var(--space-4);
 }
 
 .studio-topbar {
@@ -125,6 +131,8 @@ pre,
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .studio-stages {
@@ -133,6 +141,7 @@ pre,
   flex-direction: column;
   gap: var(--space-4);
   min-width: 0;
+  max-width: 100%;
 }
 
 .studio-report {
@@ -141,10 +150,13 @@ pre,
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  max-width: 100%;
 }
 
-.mobile-only {
-  display: none;
+@media (min-width: 900px) {
+  .mobile-only {
+    display: none !important;
+  }
 }
 
 /* 900px to 1199px: sidebar + run area, report below stages */
@@ -159,7 +171,7 @@ pre,
   }
 
   .desktop-only {
-    display: none;
+    display: none !important;
   }
 }
 
@@ -174,6 +186,10 @@ pre,
       "stages"
       "report";
     padding: var(--space-3);
+  }
+
+  .studio-sidebar {
+    position: static;
   }
 
   .mobile-only {
