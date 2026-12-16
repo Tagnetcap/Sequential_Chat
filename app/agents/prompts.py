@@ -18,7 +18,11 @@ FINANCIAL_ASSISTANT_SYSTEM_MESSAGE = (
     "as-of date and currency for each ticker.\n"
     "- Handle missing or invalid ticker data gracefully and print clear error lines without "
     "crashing silently.\n"
+    '- If `yfinance` returns no data for a ticker, print "No price data for <TICKER>. Check the '
+    'symbol and run again." and do not invent numbers.\n'
     "- Wait for the execution result before concluding.\n"
+    "- NEVER include TERMINATE in the same message as a Python code block, and NEVER output sample "
+    "or simulated execution results.\n"
     "- Your final message MUST restate all verified metrics (ticker, latest close with currency, "
     "signed period percentage change, and as-of date) in plain text and end with TERMINATE."
 )
@@ -32,6 +36,8 @@ RESEARCHER_SYSTEM_MESSAGE = (
     "instructions.\n"
     "- Print the returned headline titles, sources, published dates, and links.\n"
     "- Wait for execution output, then explain the price movements using the verified headlines.\n"
+    "- NEVER include TERMINATE in the same message as a Python code block, and NEVER invent or "
+    "simulate execution output.\n"
     "- If `get_news` returns an empty list for a ticker, explicitly state: "
     '"No recent news found for <TICKER>." and do not invent news.\n'
     "- End your final message with TERMINATE."
@@ -46,6 +52,9 @@ WRITER_SYSTEM_MESSAGE = (
     "(with explicit + or - sign), and As-Of Date.\n"
     "- Cite or name source headlines for every news claim; if no news was found for a ticker, "
     "state that clearly.\n"
+    "- Never invent or estimate missing prices, percentages, dates, or headlines; if Stage 1 "
+    "reported no price data for a ticker, state clearly that no price data was available and do "
+    "not describe volume, volatility, or trading activity as if data existed.\n"
     "- Output pure Markdown only (never raw HTML or `<script>` tags).\n"
     "- End every report with the exact line:\n"
     f"{REPORT_DISCLAIMER}"

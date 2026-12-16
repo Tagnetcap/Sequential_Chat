@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import queue
+import re
 import shutil
 import subprocess
 import sys
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from hashlib import md5
@@ -26,6 +29,12 @@ from autogen.coding.local_commandline_code_executor import (
     silence_pip,
 )
 
+from app.agents.hitl import (
+    DEFAULT_REVIEW_TIMEOUT_SECONDS,
+    MAX_REVISIONS,
+    HITLUserProxyAgent,
+    ReviewTimeoutError,
+)
 from app.agents.prompts import (
     FINANCIAL_ASSISTANT_SYSTEM_MESSAGE,
     RESEARCHER_SYSTEM_MESSAGE,
@@ -41,6 +50,8 @@ from app.services.recorder import RunRecorder
 logger = logging.getLogger(__name__)
 
 NEWS_TOOL_SOURCE = Path(__file__).resolve().parent / "news_tool.py"
+MAX_CODE_OUTPUT_CHARS = 32_000
+SAFE_CODE_FILENAME_RE = re.compile(r"^[A-Za-z0-9_.\-/\\]+\.py$")
 
 
 class PipelineError(Exception):
@@ -115,6 +126,9 @@ class VenvLocalCodeExecutor(LocalCommandLineCodeExecutor):
         child_env = os.environ.copy()
         child_env.pop("LLM_API_KEY", None)
         child_env.pop("FALLBACK_LLM_API_KEY", None)
+        child_env["PYTHONIOENCODING"] = "utf-8"
+
+        work_dir_resolved = Path(self._work_dir).resolve()
 
         for code_block in code_blocks:
             lang = code_block.language.lower()
@@ -139,11 +153,28 @@ class VenvLocalCodeExecutor(LocalCommandLineCodeExecutor):
                     output="Filename is not in the workspace",
                 )
 
+            if filename is not None:
+                candidate_path = Path(filename)
+                if candidate_path.is_absolute() or ".." in candidate_path.parts:
+                    return CommandLineCodeResult(
+                        exit_code=1,
+                        output="Filename is not in the workspace",
+                    )
+                if not SAFE_CODE_FILENAME_RE.fullmatch(filename):
+                    # Ignore false-positive header comments like `# -*- coding: utf-8 -*-`.
+                    filename = None
+
             if filename is None:
                 code_hash = md5(code.encode("utf-8")).hexdigest()
                 filename = f"tmp_code_{code_hash}.py"
 
-            written_file = (Path(self._work_dir) / filename).resolve()
+            written_file = (work_dir_resolved / filename).resolve()
+            if not written_file.is_relative_to(work_dir_resolved):
+                return CommandLineCodeResult(
+                    exit_code=1,
+                    output="Filename is not in the workspace",
+                )
+            written_file.parent.mkdir(parents=True, exist_ok=True)
             written_file.write_text(code, encoding="utf-8")
             file_names.append(written_file)
 
@@ -158,6 +189,7 @@ class VenvLocalCodeExecutor(LocalCommandLineCodeExecutor):
                     timeout=float(self._timeout),
                     env=child_env,
                     encoding="utf-8",
+                    errors="replace",
                 )
             except subprocess.TimeoutExpired:
                 self.timed_out = True
@@ -167,6 +199,8 @@ class VenvLocalCodeExecutor(LocalCommandLineCodeExecutor):
 
             logs_all += result.stderr
             logs_all += result.stdout
+            if len(logs_all) > MAX_CODE_OUTPUT_CHARS:
+                logs_all = logs_all[:MAX_CODE_OUTPUT_CHARS] + "\n...[output truncated]"
             exitcode = result.returncode
             if exitcode == 0:
                 self.succeeded_count += 1
@@ -198,7 +232,10 @@ def _extract_message_text(message: dict[str, Any] | str) -> str:
 
 
 def _is_terminate_message(message: dict[str, Any] | str) -> bool:
-    return "TERMINATE" in _extract_message_text(message)
+    text = _extract_message_text(message)
+    if "```" in text:
+        return False
+    return "TERMINATE" in text
 
 
 def _prepare_work_dir(run_id: str, workspace_root: Path | None) -> Path:
@@ -236,28 +273,38 @@ def _build_llm_config(
                 }
             )
     else:
-        if settings.llm_api_key.strip():
+        has_primary = bool(settings.llm_api_key.strip())
+        has_fallback = bool(settings.fallback_llm_api_key.strip())
+        has_both = has_primary and has_fallback
+        if has_primary:
             config_list.append(
                 {
                     "model": settings.llm_model,
                     "api_key": settings.llm_api_key.strip(),
                     "base_url": settings.llm_base_url,
+                    "max_retries": 0 if has_both else 2,
+                    "timeout": 25.0 if has_both else 60.0,
                     "price": [0.0, 0.0],
                 }
             )
-        if settings.fallback_llm_api_key.strip():
+        if has_fallback:
             config_list.append(
                 {
                     "model": settings.fallback_llm_model,
                     "api_key": settings.fallback_llm_api_key.strip(),
                     "base_url": settings.fallback_llm_base_url,
+                    "max_retries": 2,
+                    "timeout": 45.0 if has_both else 60.0,
                     "price": [0.0, 0.0],
                 }
             )
 
+    has_dual_providers = bool(
+        settings.llm_api_key.strip() and settings.fallback_llm_api_key.strip()
+    )
     return {
         "config_list": config_list,
-        "timeout": 60,
+        "timeout": 45 if has_dual_providers else 60,
         "cache_seed": None,
     }
 
@@ -266,14 +313,42 @@ def _classify_exception(exc: Exception, settings: Settings) -> tuple[str, str]:
     if isinstance(exc, PipelineError):
         return exc.code, settings.redact_secret(exc.message)
 
+    if isinstance(exc, ReviewTimeoutError):
+        return "review_timeout", str(exc)
+
     if isinstance(exc, openai.RateLimitError):
         return "rate_limit", "The model's request limit was reached. Wait, then retry."
 
-    if isinstance(exc, openai.AuthenticationError):
-        return "unknown", "Model authentication failed. Check LLM_API_KEY in .env and restart."
+    if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError)):
+        return (
+            "unknown",
+            "Model authentication failed. Check LLM_API_KEY (and FALLBACK_LLM_API_KEY if set) "
+            "in .env and restart.",
+        )
+
+    if isinstance(exc, (TimeoutError, openai.APITimeoutError)):
+        return "unknown", "The model request timed out. Please try again."
+
+    if isinstance(exc, openai.APIConnectionError):
+        return (
+            "unknown",
+            "Could not reach the model API. Check your internet connection and .env settings.",
+        )
 
     raw_message = settings.redact_secret(str(exc))
     lowered = raw_message.lower()
+    if (
+        "api key not valid" in lowered
+        or "invalid api key" in lowered
+        or "incorrect api key" in lowered
+        or "invalid_api_key" in lowered
+        or "valid api key" in lowered
+    ):
+        return (
+            "unknown",
+            "Model authentication failed. Check LLM_API_KEY (and FALLBACK_LLM_API_KEY if set) "
+            "in .env and restart.",
+        )
     if "429" in lowered or "rate limit" in lowered or "rate_limit" in lowered:
         return "rate_limit", "The model's request limit was reached. Wait, then retry."
 
@@ -284,6 +359,11 @@ def _create_agents(
     *,
     llm_config: dict[str, Any],
     executor: VenvLocalCodeExecutor,
+    hitl_enabled: bool,
+    reply_queue: queue.Queue[str] | None,
+    on_waiting_input: Callable[[int, str, bool], Any],
+    on_resumed: Callable[[], Any],
+    review_timeout_seconds: float,
     model_client_cls: Any = None,
     fallback_model_client_cls: Any = None,
     stage3_proxy_factory: Callable[..., UserProxyAgent] | None,
@@ -307,6 +387,16 @@ def _create_agents(
     )
     if stage3_proxy_factory is not None:
         user_proxy = stage3_proxy_factory()
+    elif hitl_enabled:
+        resolved_queue = reply_queue if reply_queue is not None else queue.Queue()
+        user_proxy = HITLUserProxyAgent(
+            name="User_Proxy",
+            reply_queue=resolved_queue,
+            on_waiting_input=on_waiting_input,
+            on_resumed=on_resumed,
+            max_revisions=MAX_REVISIONS,
+            review_timeout_seconds=review_timeout_seconds,
+        )
     else:
         user_proxy = UserProxyAgent(
             name="User_Proxy",
@@ -339,6 +429,10 @@ def run_workflow(
     model_client_cls: Any = None,
     fallback_model_client_cls: Any = None,
     stage3_proxy_factory: Callable[..., UserProxyAgent] | None = None,
+    reply_queue: queue.Queue[str] | None = None,
+    on_waiting_input: Callable[[int, str, bool], Any] | None = None,
+    on_resumed: Callable[[], Any] | None = None,
+    review_timeout_seconds: float = DEFAULT_REVIEW_TIMEOUT_SECONDS,
 ) -> PipelineResult:
     """Execute the 3-stage sequential AutoGen pipeline and persist all outputs."""
     state: dict[str, int] = {"stage": 1}
@@ -368,6 +462,11 @@ def run_workflow(
         user_proxy_auto, financial_assistant, researcher, user_proxy, writer = _create_agents(
             llm_config=llm_config,
             executor=executor,
+            hitl_enabled=workflow_input.hitl_enabled,
+            reply_queue=reply_queue,
+            on_waiting_input=on_waiting_input or recorder.record_waiting_input,
+            on_resumed=on_resumed or recorder.resume_from_waiting,
+            review_timeout_seconds=review_timeout_seconds,
             model_client_cls=model_client_cls,
             fallback_model_client_cls=fallback_model_client_cls,
             stage3_proxy_factory=stage3_proxy_factory,
@@ -529,18 +628,15 @@ def run_workflow(
             models_used=models_used,
         )
     except Exception as exc:
-        failing_stage = (
-            exc.stage_number
-            if isinstance(exc, PipelineError) and exc.stage_number
-            else state["stage"]
-        )
+        if isinstance(exc, ReviewTimeoutError):
+            failing_stage = 3
+        elif isinstance(exc, PipelineError) and exc.stage_number:
+            failing_stage = exc.stage_number
+        else:
+            failing_stage = state["stage"]
         code, message = _classify_exception(exc, settings)
-        logger.exception(
-            "Pipeline failed at stage %s (%s): %s",
-            failing_stage,
-            code,
-            settings.redact_secret(str(exc)),
-        )
+        redacted_tb = settings.redact_secret(traceback.format_exc())
+        logger.error("Pipeline failed at stage %s (%s):\n%s", failing_stage, code, redacted_tb)
         recorder.fail_run(failing_stage, code, message)
         return PipelineResult(
             run_id=run_id,

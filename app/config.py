@@ -94,9 +94,15 @@ def load_settings(env_path: Path | None = None) -> Settings:
         raw_values.get("FALLBACK_LLM_MODEL") or ""
     ).strip() or DEFAULT_FALLBACK_LLM_MODEL
     app_port = _parse_int(raw_values.get("APP_PORT"), DEFAULT_APP_PORT)
+    if not 1 <= app_port <= 65535:
+        raise ValueError(f"APP_PORT must be between 1 and 65535, got {app_port}.")
     code_timeout_seconds = _parse_int(
         raw_values.get("CODE_TIMEOUT_SECONDS"), DEFAULT_CODE_TIMEOUT_SECONDS
     )
+    if not 1 <= code_timeout_seconds <= 300:
+        raise ValueError(
+            f"CODE_TIMEOUT_SECONDS must be between 1 and 300, got {code_timeout_seconds}."
+        )
     use_docker = _parse_bool(raw_values.get("USE_DOCKER"), DEFAULT_USE_DOCKER)
 
     return Settings(

@@ -1,5 +1,5 @@
 /**
- * HTTP client helpers for the local studio API.
+ * HTTP and SSE client helpers for the local studio API.
  */
 
 async function parseErrorResponse(response) {
@@ -43,4 +43,10 @@ export async function apiPost(path, body) {
     throw Object.assign(new Error(error.message), { error, status: response.status });
   }
   return response.json();
+}
+
+export function openRunEvents(runId, afterEventId = 0) {
+  const safeAfter = Math.max(0, Number(afterEventId) || 0);
+  const url = `/api/runs/${encodeURIComponent(runId)}/events?after=${safeAfter}`;
+  return new EventSource(url);
 }

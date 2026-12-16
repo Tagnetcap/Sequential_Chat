@@ -83,6 +83,3 @@ Follow the phases in order. Commit after each one. Do not start a phase until th
 * **Tests:** fresh install following the README.
 * **Done when:** a clean setup works.
 
-## Recommended first task
-
-Write and run the Phase 0 smoke test.

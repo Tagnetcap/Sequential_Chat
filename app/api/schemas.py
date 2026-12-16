@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
 
@@ -153,3 +153,46 @@ class RunDetailResponse(BaseModel):
     completed_at: str | None = None
     stages: list[StageDetailResponse]
     last_event_id: int = 0
+
+
+class FeedbackRequest(BaseModel):
+    """Validated payload for `POST /api/runs/{id}/feedback`."""
+
+    action: Literal["revise", "approve"]
+    text: str = ""
+    revision: int
+
+    @field_validator("revision", mode="before")
+    @classmethod
+    def _validate_revision(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("revision must be an integer between 0 and 3.")
+        if not 0 <= value <= 3:
+            raise ValueError("revision must be between 0 and 3.")
+        return value
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _validate_text(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError("text must be a string.")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def _validate_action_rules(self) -> FeedbackRequest:
+        if self.action == "revise":
+            if not 1 <= len(self.text) <= 1000:
+                raise ValueError("Feedback text must be between 1 and 1000 characters.")
+            if self.revision >= 3:
+                raise ValueError("Maximum of 3 revisions reached. Approve to finish.")
+        else:
+            self.text = ""
+        return self
+
+
+class FeedbackResponse(BaseModel):
+    """Response body returned by `POST /api/runs/{id}/feedback`."""
+
+    status: str = "accepted"

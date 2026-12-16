@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import queue
 import threading
+import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from app.agents.hitl import DEFAULT_REVIEW_TIMEOUT_SECONDS
 from app.agents.pipeline import PipelineResult, WorkflowInput, run_workflow
 from app.agents.prompts import build_stage_prompts, get_default_prompts
 from app.config import Settings
@@ -32,6 +35,14 @@ TERMINAL_EVENT_TYPES = frozenset({"run_completed", "run_failed"})
 
 class MissingKeyError(Exception):
     """Raised when starting a run without a configured LLM API key."""
+
+
+class NotWaitingError(Exception):
+    """Raised when feedback is submitted while a run is not waiting or revision is stale."""
+
+
+class RevisionLimitError(Exception):
+    """Raised when revise feedback is submitted after reaching 3 revisions."""
 
 
 class PipelineRunner(Protocol):
@@ -60,6 +71,8 @@ class _RunSession:
     events: list[RecordedEvent] = field(default_factory=list)
     finished: bool = False
     reply_queue: queue.Queue[str] = field(default_factory=queue.Queue)
+    waiting_revision: int | None = None
+    can_revise: bool = False
     subscribers: set[Subscriber] = field(default_factory=set)
     thread: threading.Thread | None = None
 
@@ -68,11 +81,23 @@ class _RunSession:
         with self.lock:
             return self.events[-1].event_id if self.events else 0
 
+    def set_waiting(self, revision: int, can_revise: bool) -> None:
+        with self.lock:
+            self.waiting_revision = revision
+            self.can_revise = can_revise
+
+    def clear_waiting(self) -> None:
+        with self.lock:
+            self.waiting_revision = None
+            self.can_revise = False
+
     def publish(self, event: RecordedEvent) -> None:
         with self.lock:
             self.events.append(event)
             if event.event_type in TERMINAL_EVENT_TYPES:
                 self.finished = True
+                self.waiting_revision = None
+                self.can_revise = False
             targets = list(self.subscribers)
 
         for loop, sub_queue in targets:
@@ -81,6 +106,8 @@ class _RunSession:
     def mark_finished(self) -> None:
         with self.lock:
             self.finished = True
+            self.waiting_revision = None
+            self.can_revise = False
             targets = list(self.subscribers)
 
         for loop, sub_queue in targets:
@@ -116,14 +143,16 @@ class RunManager:
         workspace_root: Path | None = None,
         pipeline_runner: PipelineRunner | None = None,
         keepalive_seconds: float = 15.0,
+        review_timeout_seconds: float = DEFAULT_REVIEW_TIMEOUT_SECONDS,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._workspace_root = workspace_root
-        self._pipeline_runner: PipelineRunner = (
+        self._pipeline_runner: Any = (
             pipeline_runner if pipeline_runner is not None else run_workflow
         )
         self._keepalive_seconds = keepalive_seconds
+        self._review_timeout_seconds = review_timeout_seconds
         self._lock = threading.Lock()
         self._sessions: dict[str, _RunSession] = {}
 
@@ -220,6 +249,33 @@ class RunManager:
             oldest_id = finished_ids.pop(0)
             self._sessions.pop(oldest_id, None)
 
+    def _build_runner_kwargs(
+        self,
+        recorder: RunRecorder,
+        session: _RunSession,
+    ) -> dict[str, Any]:
+        def _on_waiting_input(revision: int, draft_md: str, can_revise: bool) -> None:
+            session.set_waiting(revision, can_revise)
+            recorder.record_waiting_input(revision, draft_md, can_revise)
+
+        def _on_resumed() -> None:
+            session.clear_waiting()
+            recorder.resume_from_waiting()
+
+        candidate_kwargs: dict[str, Any] = {
+            "reply_queue": session.reply_queue,
+            "on_waiting_input": _on_waiting_input,
+            "on_resumed": _on_resumed,
+            "review_timeout_seconds": self._review_timeout_seconds,
+        }
+        sig = inspect.signature(self._pipeline_runner)
+        accepts_var_kwargs = any(
+            param.kind == inspect.Parameter.VAR_KEYWORD for param in sig.parameters.values()
+        )
+        if accepts_var_kwargs:
+            return candidate_kwargs
+        return {key: value for key, value in candidate_kwargs.items() if key in sig.parameters}
+
     def _run_worker(
         self,
         run_id: str,
@@ -228,18 +284,21 @@ class RunManager:
         session: _RunSession,
     ) -> None:
         try:
+            extra_kwargs = self._build_runner_kwargs(recorder, session)
             self._pipeline_runner(
                 run_id=run_id,
                 workflow_input=workflow_input,
                 settings=self._settings,
                 recorder=recorder,
                 workspace_root=self._workspace_root,
+                **extra_kwargs,
             )
-        except Exception as exc:
-            logger.exception(
-                "Unhandled error in workflow worker for run %s: %s",
+        except Exception:
+            redacted_tb = self._settings.redact_secret(traceback.format_exc())
+            logger.error(
+                "Unhandled error in workflow worker for run %s:\n%s",
                 run_id,
-                self._settings.redact_secret(str(exc)),
+                redacted_tb,
             )
             current = self._repository.get_run(run_id)
             if current is not None and current.status in {"running", "waiting_input"}:
@@ -340,6 +399,42 @@ class RunManager:
             with session.lock:
                 session.subscribers.discard(subscriber)
 
+    def submit_feedback(
+        self,
+        run_id: str,
+        *,
+        action: str,
+        text: str,
+        revision: int,
+    ) -> None:
+        """Validate and enqueue human review feedback or approval for a waiting run."""
+        run = self._repository.get_run(run_id)
+        if run is None:
+            raise RunNotFoundError(f"Run {run_id!r} was not found.")
+
+        with self._lock:
+            session = self._sessions.get(run_id)
+        if session is None:
+            raise NotWaitingError("Run is not waiting for human input.")
+
+        with session.lock:
+            if session.waiting_revision is None or run.status != "waiting_input":
+                raise NotWaitingError("Run is not waiting for human input.")
+            if revision != session.waiting_revision:
+                raise NotWaitingError(
+                    f"Stale feedback for revision {revision}; "
+                    f"expected revision {session.waiting_revision}."
+                )
+            if action == "revise" and not session.can_revise:
+                raise RevisionLimitError(
+                    "Maximum of 3 revisions reached. Please approve the draft."
+                )
+
+            session.waiting_revision = None
+            session.can_revise = False
+            queued_value = "exit" if action == "approve" else text.strip()
+            session.reply_queue.put(queued_value)
+
     def wait_for_run(self, run_id: str, timeout: float = 10.0) -> bool:
         """Wait for a run's worker thread to finish (helper for tests/diagnostics)."""
         with self._lock:
@@ -353,7 +448,9 @@ class RunManager:
 __all__ = [
     "ActiveRunExistsError",
     "MissingKeyError",
+    "NotWaitingError",
     "PipelineRunner",
+    "RevisionLimitError",
     "RunManager",
     "RunNotFoundError",
 ]

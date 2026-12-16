@@ -12,6 +12,26 @@ from starlette.responses import Response
 from app.api.errors import error_payload
 
 LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+def _apply_security_headers(response: Response, path: str) -> Response:
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    if path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 
 def _extract_host_hostname(host_header: str) -> str:
@@ -48,30 +68,41 @@ class LocalOnlyAndJsonMiddleware(BaseHTTPMiddleware):
     """Enforce local-only Host/Origin checks and JSON Content-Type on API POST requests."""
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        path = request.url.path
         host_header = request.headers.get("host", "")
         if _extract_host_hostname(host_header) not in LOCAL_HOSTNAMES:
-            return JSONResponse(
-                status_code=403,
-                content=error_payload("forbidden", "Local requests only."),
+            return _apply_security_headers(
+                JSONResponse(
+                    status_code=403,
+                    content=error_payload("forbidden", "Local requests only."),
+                ),
+                path,
             )
 
         origin_header = request.headers.get("origin")
         if origin_header is not None and not _is_local_origin(origin_header):
-            return JSONResponse(
-                status_code=403,
-                content=error_payload("forbidden", "Local requests only."),
+            return _apply_security_headers(
+                JSONResponse(
+                    status_code=403,
+                    content=error_payload("forbidden", "Local requests only."),
+                ),
+                path,
             )
 
-        if request.method.upper() == "POST" and request.url.path.startswith("/api/"):
+        if request.method.upper() == "POST" and path.startswith("/api/"):
             content_type = request.headers.get("content-type", "")
             media_type = content_type.split(";", 1)[0].strip().lower()
             if media_type != "application/json":
-                return JSONResponse(
-                    status_code=415,
-                    content=error_payload(
-                        "unsupported_media_type",
-                        "Content-Type must be application/json.",
+                return _apply_security_headers(
+                    JSONResponse(
+                        status_code=415,
+                        content=error_payload(
+                            "unsupported_media_type",
+                            "Content-Type must be application/json.",
+                        ),
                     ),
+                    path,
                 )
 
-        return await call_next(request)
+        response = await call_next(request)
+        return _apply_security_headers(response, path)

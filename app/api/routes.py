@@ -9,6 +9,8 @@ from app.api.errors import AppError
 from app.api.schemas import (
     CreateRunRequest,
     CreateRunResponse,
+    FeedbackRequest,
+    FeedbackResponse,
     PromptsResponse,
     RunDetailResponse,
     RunListResponse,
@@ -19,7 +21,12 @@ from app.api.schemas import (
 )
 from app.config import Settings
 from app.db import ActiveRunExistsError, RunNotFoundError
-from app.services.run_manager import MissingKeyError, RunManager
+from app.services.run_manager import (
+    MissingKeyError,
+    NotWaitingError,
+    RevisionLimitError,
+    RunManager,
+)
 
 router = APIRouter(prefix="/api")
 
@@ -206,3 +213,44 @@ async def stream_run_events(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post(
+    "/runs/{run_id}/feedback",
+    response_model=FeedbackResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def submit_feedback(
+    request: Request,
+    run_id: str,
+    payload: FeedbackRequest,
+) -> FeedbackResponse:
+    """Submit Stage 3 revision feedback or approval for a waiting run."""
+    run_manager: RunManager = request.app.state.run_manager
+    try:
+        run_manager.submit_feedback(
+            run_id,
+            action=payload.action,
+            text=payload.text,
+            revision=payload.revision,
+        )
+    except RunNotFoundError as exc:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="Workflow run not found.",
+        ) from exc
+    except NotWaitingError as exc:
+        raise AppError(
+            status_code=409,
+            code="not_waiting",
+            message=str(exc),
+        ) from exc
+    except RevisionLimitError as exc:
+        raise AppError(
+            status_code=422,
+            code="validation_error",
+            message=str(exc),
+            fields={"action": "Only approve is allowed after 3 revisions."},
+        ) from exc
+    return FeedbackResponse(status="accepted")

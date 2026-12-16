@@ -4,6 +4,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
@@ -22,7 +26,10 @@ body {
 h1,
 h2,
 h3,
-p {
+h4,
+p,
+dl,
+dd {
   margin: 0;
 }
 
@@ -92,6 +99,18 @@ pre,
     "sidebar stages report";
   gap: var(--space-4);
   padding: var(--space-4);
+  align-items: start;
+}
+
+.studio-shell.report-expanded {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-areas:
+    "sidebar topbar"
+    "sidebar report";
+}
+
+.studio-shell.report-expanded .studio-stages {
+  display: none;
 }
 
 .studio-sidebar {
@@ -103,14 +122,29 @@ pre,
 
 .studio-topbar {
   grid-area: topbar;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .studio-stages {
   grid-area: stages;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 .studio-report {
   grid-area: report;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.mobile-only {
+  display: none;
 }
 
 /* 900px to 1199px: sidebar + run area, report below stages */
@@ -123,9 +157,13 @@ pre,
       "sidebar stages"
       "sidebar report";
   }
+
+  .desktop-only {
+    display: none;
+  }
 }
 
-/* Below 900px: single column */
+/* Below 900px: single column, collapsible history & setup */
 @media (max-width: 899px) {
   .studio-shell {
     grid-template-columns: minmax(0, 1fr);
@@ -136,6 +174,15 @@ pre,
       "stages"
       "report";
     padding: var(--space-3);
+  }
+
+  .mobile-only {
+    display: inline-flex;
+  }
+
+  .sidebar-drawer[data-collapsed="true"],
+  .setup-body[data-collapsed="true"] {
+    display: none;
   }
 }
 

@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.agents.hitl import DEFAULT_REVIEW_TIMEOUT_SECONDS
 from app.api.errors import register_error_handlers
 from app.api.middleware import LocalOnlyAndJsonMiddleware
 from app.api.routes import router as api_router
@@ -27,6 +28,7 @@ def create_app(
     workspace_root: Path | None = None,
     pipeline_runner: PipelineRunner | None = None,
     keepalive_seconds: float = 15.0,
+    review_timeout_seconds: float = DEFAULT_REVIEW_TIMEOUT_SECONDS,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     resolved_settings = settings if settings is not None else load_settings()
@@ -37,6 +39,7 @@ def create_app(
         workspace_root=workspace_root,
         pipeline_runner=pipeline_runner,
         keepalive_seconds=keepalive_seconds,
+        review_timeout_seconds=review_timeout_seconds,
     )
 
     @asynccontextmanager

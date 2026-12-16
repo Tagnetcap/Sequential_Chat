@@ -12,6 +12,7 @@ import feedparser
 GOOGLE_NEWS_RSS_BASE = "https://news.google.com/rss/search"
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
 DEFAULT_TIMEOUT_SECONDS = 10.0
+MAX_RSS_BYTES = 2 * 1024 * 1024
 USER_AGENT = "WorkflowStudio/1.0 (+https://127.0.0.1)"
 
 
@@ -55,7 +56,7 @@ def get_news(
 
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw_bytes = response.read()
+            raw_bytes = response.read(MAX_RSS_BYTES)
         parsed = feedparser.parse(raw_bytes)
     except Exception:
         return []
