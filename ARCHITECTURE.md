@@ -132,11 +132,11 @@ None, as the PRD specifies one local user. Access is limited instead:
 
 | Service | Failure handling |
 |---|---|
-| Gemini or Groq | Limited retries with backoff on rate limits, then fail with a clear message |
+| Gemini and Groq | Limited retries with backoff on rate limits; if `FALLBACK_LLM_API_KEY` is set, AutoGen's `config_list` automatically falls back from primary to fallback on API/rate-limit errors |
 | Yahoo Finance (`yfinance`) | Unofficial source; report the ticker and error |
 | Google News RSS | If empty or unreachable, state that no news was found |
 
-Switching provider means editing `.env` and restarting.
+Primary and fallback providers are configured in `.env`.
 
 ## 10. Environment configuration
 
@@ -144,12 +144,15 @@ Switching provider means editing `.env` and restarting.
 LLM_API_KEY=
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_MODEL=gemini-3.8-flash
+FALLBACK_LLM_API_KEY=
+FALLBACK_LLM_BASE_URL=https://api.groq.com/openai/v1
+FALLBACK_LLM_MODEL=llama-3.3-70b-versatile
 APP_PORT=8000
 CODE_TIMEOUT_SECONDS=30
 USE_DOCKER=false
 ```
 
-For Groq, change the key, the base URL to `https://api.groq.com/openai/v1` and the model.
+Leave `FALLBACK_LLM_API_KEY` empty to run single-provider, or set it to enable automatic fallback from Gemini to Groq on rate limits or API errors.
 
 ## 11. Security boundaries
 
@@ -181,4 +184,4 @@ Errors are converted at the pipeline boundary into a code and a readable message
 | Local subprocess | Docker sandbox |
 | One run at a time | Job queue |
 | Fixed pipeline | Configurable stages |
-| Manual provider switch | Automatic fallback |
+| Automatic primary → fallback (`config_list`) | Per-stage model routing |

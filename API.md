@@ -103,9 +103,12 @@ No HTTP rate limit is needed for one local user. One active run and the agent tu
 
 | Name | Required | Default |
 |---|---|---|
-| `LLM_API_KEY` | Yes | none |
+| `LLM_API_KEY` | Yes (or `FALLBACK_LLM_API_KEY`) | none |
 | `LLM_BASE_URL` | No | Gemini compatible endpoint |
 | `LLM_MODEL` | No | `gemini-3.8-flash` |
+| `FALLBACK_LLM_API_KEY` | No | none |
+| `FALLBACK_LLM_BASE_URL` | No | `https://api.groq.com/openai/v1` |
+| `FALLBACK_LLM_MODEL` | No | `llama-3.3-70b-versatile` |
 | `APP_PORT` | No | 8000 |
 | `CODE_TIMEOUT_SECONDS` | No | 30 |
 | `USE_DOCKER` | No | false |

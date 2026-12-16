@@ -172,3 +172,47 @@ def test_post_requires_json_content_type() -> None:
 def test_core_dependencies_import(module_name: str) -> None:
     mod = importlib.import_module(module_name)
     assert mod is not None
+
+
+def test_fallback_settings_loaded_and_redacted_without_environ_pollution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("FALLBACK_LLM_API_KEY", raising=False)
+
+    primary_secret = "AIzaPrimaryKeySecret"
+    fallback_secret = "gsk_FallbackGroqSecret"
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"LLM_API_KEY={primary_secret}",
+                "LLM_MODEL=gemini-3.8-flash",
+                f"FALLBACK_LLM_API_KEY={fallback_secret}",
+                "FALLBACK_LLM_BASE_URL=https://api.groq.com/openai/v1",
+                "FALLBACK_LLM_MODEL=llama-3.3-70b-versatile",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    settings = load_settings(env_file)
+    assert settings.key_configured is True
+    assert settings.fallback_configured is True
+    assert settings.active_model == "gemini-3.8-flash"
+    assert primary_secret not in repr(settings)
+    assert fallback_secret not in repr(settings)
+    assert "LLM_API_KEY" not in os.environ
+    assert "FALLBACK_LLM_API_KEY" not in os.environ
+
+    redacted = settings.redact_secret(f"keys: {primary_secret} and {fallback_secret}")
+    assert primary_secret not in redacted
+    assert fallback_secret not in redacted
+    assert redacted == "keys: [REDACTED] and [REDACTED]"
+
+    fallback_only_env = tmp_path / "fallback_only.env"
+    fallback_only_env.write_text(f"FALLBACK_LLM_API_KEY={fallback_secret}\n", encoding="utf-8")
+    fallback_only = load_settings(fallback_only_env)
+    assert fallback_only.key_configured is True
+    assert fallback_only.fallback_configured is True
+    assert fallback_only.active_model == "llama-3.3-70b-versatile"

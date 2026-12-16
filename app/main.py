@@ -16,6 +16,7 @@ from app.api.middleware import LocalOnlyAndJsonMiddleware
 from app.api.routes import router as api_router
 from app.config import BASE_DIR, Settings, load_settings
 from app.db import WorkflowRepository
+from app.services.run_manager import PipelineRunner, RunManager
 
 STATIC_DIR = BASE_DIR / "static"
 
@@ -23,10 +24,20 @@ STATIC_DIR = BASE_DIR / "static"
 def create_app(
     settings: Settings | None = None,
     db_path: Path | None = None,
+    workspace_root: Path | None = None,
+    pipeline_runner: PipelineRunner | None = None,
+    keepalive_seconds: float = 15.0,
 ) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     resolved_settings = settings if settings is not None else load_settings()
     repository = WorkflowRepository(db_path=db_path)
+    run_manager = RunManager(
+        repository=repository,
+        settings=resolved_settings,
+        workspace_root=workspace_root,
+        pipeline_runner=pipeline_runner,
+        keepalive_seconds=keepalive_seconds,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -42,6 +53,7 @@ def create_app(
     )
     application.state.settings = resolved_settings
     application.state.repository = repository
+    application.state.run_manager = run_manager
 
     application.add_middleware(LocalOnlyAndJsonMiddleware)
     register_error_handlers(application)

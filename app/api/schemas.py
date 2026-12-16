@@ -1,8 +1,13 @@
-"""Pydantic response schemas for the API."""
+"""Pydantic request and response schemas for the API."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+import re
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
+
+TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,14}$")
 
 
 class SettingsResponse(BaseModel):
@@ -10,3 +15,141 @@ class SettingsResponse(BaseModel):
 
     model: str
     key_configured: bool
+
+
+class PromptsResponse(BaseModel):
+    """Default stage prompts."""
+
+    stage1: str
+    stage2: str
+    stage3: str
+
+
+class StagePromptsInput(BaseModel):
+    """Optional custom stage prompts supplied when creating a run."""
+
+    stage1: str
+    stage2: str
+    stage3: str
+
+    @field_validator("stage1", "stage2", "stage3")
+    @classmethod
+    def _validate_prompt_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not 1 <= len(cleaned) <= 4000:
+            raise ValueError("Each prompt must be between 1 and 4000 characters.")
+        return cleaned
+
+
+class CreateRunRequest(BaseModel):
+    """Validated payload for `POST /api/runs`."""
+
+    tickers: list[str]
+    timeframe_days: int = 30
+    instructions: str = ""
+    hitl_enabled: bool = True
+    prompts: StagePromptsInput | None = None
+
+    @field_validator("tickers")
+    @classmethod
+    def _validate_tickers(cls, value: list[str]) -> list[str]:
+        if not 1 <= len(value) <= 5:
+            raise ValueError("Enter 1 to 5 tickers.")
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for raw in value:
+            symbol = raw.strip().upper()
+            if not symbol or not TICKER_PATTERN.fullmatch(symbol):
+                raise ValueError(f"Invalid ticker symbol: {raw!r}.")
+            if symbol not in seen:
+                seen.add(symbol)
+                cleaned.append(symbol)
+        if not 1 <= len(cleaned) <= 5:
+            raise ValueError("Enter 1 to 5 unique tickers.")
+        return cleaned
+
+    @field_validator("timeframe_days", mode="before")
+    @classmethod
+    def _validate_timeframe_days(cls, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("timeframe_days must be an integer between 1 and 365.")
+        if not 1 <= value <= 365:
+            raise ValueError("timeframe_days must be between 1 and 365.")
+        return value
+
+    @field_validator("instructions", mode="before")
+    @classmethod
+    def _validate_instructions(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError("instructions must be a string.")
+        cleaned = value.strip()
+        if len(cleaned) > 500:
+            raise ValueError("instructions must be 500 characters or fewer.")
+        return cleaned
+
+
+class CreateRunResponse(BaseModel):
+    """Response body returned by `POST /api/runs`."""
+
+    id: str
+
+
+class RunSummaryItem(BaseModel):
+    """Single item in the `GET /api/runs` history list."""
+
+    id: str
+    title: str
+    status: str
+    created_at: str
+
+
+class RunListResponse(BaseModel):
+    """Paginated run history response."""
+
+    items: list[RunSummaryItem]
+    total: int
+
+
+class StageMessageResponse(BaseModel):
+    """Single message in a stage transcript."""
+
+    seq: int
+    sender: str
+    content: str
+    created_at: str
+
+
+class StageDetailResponse(BaseModel):
+    """Stage execution details returned inside `GET /api/runs/{id}`."""
+
+    id: str
+    stage_number: int
+    stage_name: str
+    sender_agent: str
+    recipient_agent: str
+    status: str
+    messages: list[StageMessageResponse]
+    carryover_summary: str | None = None
+    error_code: str | None = None
+    error_message: str | None = None
+    started_at: str | None = None
+    ended_at: str | None = None
+
+
+class RunDetailResponse(BaseModel):
+    """Full saved run with ordered stages and latest live event ID."""
+
+    id: str
+    title: str
+    inputs: dict[str, Any]
+    hitl_enabled: bool
+    status: str
+    revisions_used: int = Field(ge=0, le=3)
+    final_report_md: str | None = None
+    error_code: str | None = None
+    created_at: str
+    completed_at: str | None = None
+    stages: list[StageDetailResponse]
+    last_event_id: int = 0
