@@ -1,107 +1,183 @@
+<div align="center">
+
 # Multi-Agent Sequential Workflow Studio
 
-A local FastAPI + AutoGen 0.2 (`ag2==0.14.0`) + SQLite web application that orchestrates a three-stage sequential financial analysis pipeline with live SSE streaming, carryover summary inspection, and optional Stage 3 human-in-the-loop review.
+**A local AutoGen 0.2 + FastAPI + SQLite web workspace for three-stage stock analysis, news research, carryover inspection, and Markdown report writing with optional human-in-the-loop review.**
 
-## Pipeline Overview
+![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)
+![AutoGen](https://img.shields.io/badge/AutoGen%200.2-ag2%200.14.0-0F766E)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.162.5-009688?logo=fastapi&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-60%20passed-2E7D32)
+![Lint](https://img.shields.io/badge/Checks-Ruff%20%2B%20Mypy-4B5563)
 
-1. **Stage 1 — Stock Data (`User_Proxy_Auto` → `Financial_Assistant`):** Generates and executes Python using `yfinance` inside an isolated per-run working directory (`workspace/<run_id>/`) to fetch latest closing prices, currency, signed percentage change, and as-of dates. Passes verified metrics forward via `last_msg`.
-2. **Stage 2 — Research (`User_Proxy_Auto` → `Researcher`):** Imports `news_tool.py` to fetch recent Google News RSS headlines for each ticker and produces a 3–5 sentence carryover synthesis via LLM reflection (`summary_role="user"`).
-3. **Stage 3 — Writing (`User_Proxy` → `Writer`):** Combines Stage 1 metrics, Stage 2 research, and optional carryover instructions into a comparative Markdown report ending with `AI-generated for educational use. Not financial advice.` Supports up to 3 interactive revision rounds when human review is enabled.
+[Architecture](#architecture) • [Screenshots](#screenshots) • [Quickstart](#quickstart-windows) • [Configuration](#configuration) • [API](#api-overview) • [Offline Demo](#offline-demo-backup) • [Security](#security--disclaimer)
+
+</div>
+
+---
+
+![Completed three-stage run with carryover summaries and rendered Markdown report](docs/screenshots/workspace-completed-run.png)
+
+*Live workspace showing Stage 1–3 progression, inspected carryover summary passed between agents, and sanitized Markdown comparison output.*
+
+## Highlights
+
+* **Transparent Sequential Carryover:** Inspect every stage's live transcript, generated Python code blocks, execution output, and exact carryover summary passed from one agent pair to the next.
+* **Human-in-the-Loop Review (Stage 3):** Pause before finalizing to request up to **3 revisions** (`queue.Queue` + stale-revision lock + 30-minute timeout), or toggle review off for autonomous completion.
+* **Real-Time SSE Streaming & Resume:** Refreshing or reconnecting reloads state from SQLite and resumes numbered live events via `Last-Event-ID`.
+* **Automatic Provider Failover:** Uses Gemini's OpenAI-compatible endpoint by default with automatic failover to Groq (`OPEN_AI` `config_list`) when `FALLBACK_LLM_API_KEY` is configured.
+* **Zero-Build Vanilla UI:** Single-page HTML/CSS/ES-module interface with editable prompts, one-click presets, Copy/Download `.md`, and offline local `marked` + `DOMPurify` sanitization.
+* **Crash Recovery & Guardrails:** Partial unique SQLite index permits one active run at a time, startup recovery marks interrupted runs failed safely, and API keys are never added to `os.environ` or logs.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser UI (HTML / ES Modules)"] -->|POST /api/runs & /feedback| API["FastAPI Routes (127.0.0.1)"]
+    API -->|SSE Last-Event-ID| Browser
+    API --> RM["RunManager (Worker Thread & Queue)"]
+    RM --> Pipe["AutoGen 0.2 initiate_chats"]
+    Pipe --> S1["Stage 1: Financial_Assistant (yfinance)"]
+    S1 -->|"last_msg carryover"| S2["Stage 2: Researcher (news_tool RSS)"]
+    S2 -->|"reflection_with_llm carryover"| S3["Stage 3: Writer + HITL Review"]
+    S1 & S2 --> Work["workspace/&lt;run_id&gt;/ (30s timeout)"]
+    Pipe --> Rec["RunRecorder (Persistence-First)"]
+    Rec --> DB[("SQLite WAL (data/studio.db)")]
+```
+
+| Stage | Name | Agent Pair (`sender` → `recipient`) | Code Execution | Turn Cap | Carryover Summary Method |
+|---|---|---|---|---|---|
+| **1** | Stock data | `User_Proxy_Auto` → `Financial_Assistant` | Yes (`yfinance` in `workspace/<run_id>`) | `max_turns=6` | Last non-empty message (`summarize_stage1`) |
+| **2** | Research | `User_Proxy_Auto` → `Researcher` | Yes (`news_tool.get_news` RSS helper) | `max_turns=6` | LLM reflection with `summary_role="user"` (`summarize_stage2`) |
+| **3** | Writing | `User_Proxy` → `Writer` | No | `5` (HITL on) / `1` (off) | Final Markdown report + mandatory disclaimer |
 
 ## Screenshots
 
-### Empty Workspace & Presets
+### Initial Workspace & Presets
 ![Workspace empty state with presets and run form](docs/screenshots/workspace-empty.png)
 
-### Completed Run, Carryover & Rendered Report
-![Completed three-stage run with carryover summaries and Markdown report table](docs/screenshots/workspace-completed-run.png)
+<details>
+<summary><strong>Responsive Narrow Viewport (430px)</strong></summary>
 
-### Responsive Narrow Layout
 ![Responsive narrow viewport layout](docs/screenshots/workspace-narrow.png)
 
-## Features
+</details>
 
-* **Sequential Carryover Visibility:** Inspect every stage's status, transcript, generated Python code blocks, execution output, and exact carryover summary passed between agents.
-* **Human-in-the-Loop (Stage 3):** Pause before finalizing to request up to 3 revisions (30-minute review timeout, stale-revision protection) or run end-to-end with review disabled.
-* **Real-Time SSE Streaming & Crash Recovery:** Reconnecting or refreshing the browser reloads saved state from SQLite (WAL mode) and resumes live events via `Last-Event-ID`.
-* **Automatic Provider Failover:** Configured for Gemini OpenAI-compatible primary with optional automatic Groq fallback when `FALLBACK_LLM_API_KEY` is set.
-* **Editable Stage Prompts & Presets:** Customize Stage 1–3 prompts per run or start from built-in presets, then copy or download the finished `.md` report.
+## Quickstart (Windows)
 
-## Quick Setup (Windows PowerShell)
-
-Prerequisites: **Python 3.10 or 3.11** (`py -3.11`, `python`, etc.) and an API key for Gemini and/or Groq.
+**Prerequisites:** Python **3.10 or 3.11** and an API key for Gemini and/or Groq.
 
 ```powershell
-# 1. Create and activate a virtual environment
+# 1. Clone the repository
+git clone https://github.com/Tagnetcap/Sequential_Chat.git
+cd Sequential_Chat
+
+# 2. Create and activate a virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# 2. Install locked dependencies
+# 3. Install pinned dependencies
 pip install -r requirements.txt
 
-# 3. Create your local environment config
+# 4. Configure your local .env (never committed)
 Copy-Item .env.example .env
-# Open .env and set LLM_API_KEY (and optionally FALLBACK_LLM_API_KEY)
+# Edit .env and add LLM_API_KEY (and optionally FALLBACK_LLM_API_KEY)
 
-# 4. Run the local server
+# 5. Start the studio on localhost
 python -m app.main
 ```
 
-Open `http://127.0.0.1:8000` in your browser.
+Open **`http://127.0.0.1:8000`** in your browser.
 
-> If PowerShell blocks script activation, run with `.\.venv\Scripts\python.exe -m app.main` directly without activating, or check `Get-ExecutionPolicy`.
+> If PowerShell restricts script execution policies, invoke Python directly without activating: `.\.venv\Scripts\python.exe -m app.main`.
 
-## Environment Configuration (`.env`)
+## Configuration
 
-Settings are loaded directly from `.env` via `python-dotenv` (`dotenv_values`) without injecting API keys into `os.environ`. Never commit `.env`.
+Settings are read exclusively from `.env` via `dotenv_values()` so API keys never leak into `os.environ` or child subprocesses.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `LLM_API_KEY` | Yes (or `FALLBACK_LLM_API_KEY`) | `""` | Primary LLM API key |
-| `LLM_BASE_URL` | No | `https://generativelanguage.googleapis.com/v1beta/openai/` | Primary OpenAI-compatible endpoint |
-| `LLM_MODEL` | No | `gemini-3.8-flash` | Primary model identifier |
-| `FALLBACK_LLM_API_KEY` | No | `""` | Optional secondary key for automatic failover on API/rate-limit errors |
-| `FALLBACK_LLM_BASE_URL` | No | `https://api.groq.com/openai/v1` | Fallback OpenAI-compatible endpoint |
-| `FALLBACK_LLM_MODEL` | No | `llama-3.3-70b-versatile` | Fallback model identifier |
-| `APP_PORT` | No | `8000` | Local HTTP port (`1..65535`, always bound to `127.0.0.1`) |
-| `CODE_TIMEOUT_SECONDS` | No | `30` | Subprocess timeout per code execution (`1..300`) |
-| `USE_DOCKER` | No | `false` | Reserved flag for containerized execution |
+| `LLM_API_KEY` | Yes (or fallback key) | `""` | Primary LLM API key |
+| `LLM_BASE_URL` | No | `https://generativelanguage.googleapis.com/v1beta/openai/` | Primary OpenAI-compatible base URL |
+| `LLM_MODEL` | No | `gemini-3.8-flash` | Primary model name |
+| `FALLBACK_LLM_API_KEY` | No | `""` | Secondary key enabling automatic failover on API or rate-limit errors |
+| `FALLBACK_LLM_BASE_URL` | No | `https://api.groq.com/openai/v1` | Fallback OpenAI-compatible base URL |
+| `FALLBACK_LLM_MODEL` | No | `llama-3.3-70b-versatile` | Fallback model name |
+| `APP_PORT` | No | `8000` | Local HTTP port (`1..65535`, bound strictly to `127.0.0.1`) |
+| `CODE_TIMEOUT_SECONDS` | No | `30` | Subprocess timeout per generated script (`1..300`) |
+| `USE_DOCKER` | No | `false` | Reserved flag for future containerized execution |
 
-## Offline Demo Backup (No Network Required)
+## Offline Demo Backup
 
-If internet access or LLM API quotas are unavailable during a presentation, seed the included sanitized backup run (`docs/demo_backup_run.json`) into your local SQLite database:
+No internet or API quota during a live presentation? Seed the included sanitized real run (`NVDA, TSLA (30 days)`) from [`docs/demo_backup_run.json`](docs/demo_backup_run.json):
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\seed_demo_run.py
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-Then select **NVDA, TSLA (30 days)** in the **Run history** sidebar (or open the printed `http://127.0.0.1:8000/#run=<id>` URL) to demonstrate all three transcripts, carryover summaries, and the final report offline.
+Select **NVDA, TSLA (30 days)** from **Run history** (or visit the `#run=<id>` URL printed by the script) to walk through all transcripts, carryover summaries, and rendered report output offline.
 
-## Tests & Quality Checks
+## API Overview
 
-Automated tests run 100% offline using fake LLM clients and temporary databases:
+| Method & Path | Purpose |
+|---|---|
+| `GET /api/settings` | Active model name and server-side key status (key never returned) |
+| `GET /api/prompts` | Default Stage 1–3 task prompt templates |
+| `GET /api/runs` | Paginated run history newest first (`limit=1..100`, `offset>=0`) |
+| `POST /api/runs` | Validate tickers/timeframe/prompts, start background worker (`201`, `409` if run active) |
+| `GET /api/runs/{id}` | Full run state, ordered stage transcripts, carryover summaries, and `last_event_id` |
+| `GET /api/runs/{id}/events` | SSE stream resuming after `?after=` or `Last-Event-ID` (`204` when finished) |
+| `POST /api/runs/{id}/feedback` | Submit Stage 3 `revise` feedback or `approve` (`202`, up to 3 revisions) |
+
+## Project Structure
+
+```text
+app/
+  main.py              # FastAPI lifecycle, static serving, localhost entrypoint
+  config.py            # .env loader (dotenv_values), bounds validation, secret redaction
+  agents/              # AutoGen 0.2 pipeline, prompts, HITL queue proxy, news_tool RSS helper
+  api/                 # Middleware (Host/Origin/CSP/JSON), schemas, error handlers, routes
+  db/                  # schema.sql (SQLite WAL + partial unique active index) & repository.py
+  services/            # RunManager SSE/worker orchestration & persistence-first RunRecorder
+static/                # index.html, CSS design tokens/components, ES modules, local marked + DOMPurify
+scripts/               # check.ps1, dev.ps1, seed_demo_run.py
+docs/                  # VIVA_NOTES.md, demo_backup_run.json, screenshots/
+tests/                 # 60 offline unit & integration tests (fake LLM clients, temp SQLite DBs)
+```
+
+## Testing & Code Quality
+
+All automated checks run offline without calling a real LLM or the internet:
 
 ```powershell
-# Or run all checks together via .\scripts\check.ps1
+.\scripts\check.ps1
+```
+
+Or run individually:
+
+```powershell
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
-.\.venv\Scripts\mypy.exe app
+.\.venv\Scripts\mypy.exe app scripts
 .\.venv\Scripts\pytest.exe
 ```
 
-## Security & Educational Notice
+## Security & Disclaimer
 
-* **Local code execution:** Stage 1 and Stage 2 execute AI-generated Python scripts locally inside `workspace/<run_id>/` using your virtual environment interpreter with your OS user permissions. It enforces path containment, output size limits, and execution timeouts, but is **not** a container/VM sandbox — use a free-tier key with no billing attached and review `docs/VIVA_NOTES.md` before running in untrusted contexts.
-* **Localhost only:** The server binds to `127.0.0.1`, enforces local `Host`/`Origin` headers, requires `Content-Type: application/json` on API `POST` endpoints, sets strict CSP/security headers, sanitizes rendered Markdown via local DOMPurify, and redacts API keys from logs and SQLite records.
-* **Disclaimer:** Generated reports are for educational demonstration only and do not constitute financial advice.
+> [!WARNING]
+> **Local Code Execution Boundary:** Stage 1 and Stage 2 execute AI-generated Python locally inside `workspace/<run_id>/` using the virtual environment interpreter under your OS user permissions. Workspace path containment, `32,000`-char output truncation, `30s` timeouts, redacted tracebacks, and non-inherited `.env` keys mitigate mistakes, **but this is not a container/VM sandbox**. Use a free-tier API key with no billing attached.
 
-## Documentation
+> [!NOTE]
+> **Educational Use Only:** The server binds exclusively to `127.0.0.1`, enforces local `Host`/`Origin` checks, sanitizes Markdown with DOMPurify, and appends *"AI-generated for educational use. Not financial advice."* to every final report. Outputs are for demonstration and educational use only.
 
-* [`PRD.md`](PRD.md) — Product requirements and user journeys
+## Further Reading
+
+* [`PRD.md`](PRD.md) — Product requirements and core user journeys
 * [`DESIGN.md`](DESIGN.md) — UI layout, typography, tokens, and states
 * [`ARCHITECTURE.md`](ARCHITECTURE.md) — System design, AutoGen 0.2 hooks, and security boundaries
-* [`DATABASE.md`](DATABASE.md) — SQLite schema, transitions, and crash recovery
-* [`API.md`](API.md) — HTTP endpoints, SSE events, and error envelopes
-* [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — Phased delivery roadmap
-* [`docs/VIVA_NOTES.md`](docs/VIVA_NOTES.md) — Architecture, carryover, risk analysis, and demo script
+* [`DATABASE.md`](DATABASE.md) — SQLite schema, valid state transitions, and crash recovery
+* [`API.md`](API.md) — HTTP contracts, SSE event schema, and error codes
+* [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — Phased implementation roadmap
+* [`docs/VIVA_NOTES.md`](docs/VIVA_NOTES.md) — Architecture walkthrough, carryover & risk Q&A, demo script
