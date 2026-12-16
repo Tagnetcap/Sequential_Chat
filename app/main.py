@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -13,20 +15,33 @@ from app.api.errors import register_error_handlers
 from app.api.middleware import LocalOnlyAndJsonMiddleware
 from app.api.routes import router as api_router
 from app.config import BASE_DIR, Settings, load_settings
+from app.db import WorkflowRepository
 
 STATIC_DIR = BASE_DIR / "static"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    db_path: Path | None = None,
+) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     resolved_settings = settings if settings is not None else load_settings()
+    repository = WorkflowRepository(db_path=db_path)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        repository.init_db()
+        repository.recover_interrupted_runs()
+        yield
 
     application = FastAPI(
         title="Multi-Agent Sequential Workflow Studio",
         docs_url=None,
         redoc_url=None,
+        lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.repository = repository
 
     application.add_middleware(LocalOnlyAndJsonMiddleware)
     register_error_handlers(application)
@@ -47,8 +62,7 @@ app = create_app()
 
 if __name__ == "__main__":
     uvicorn.run(
-        "app.main:app",
+        app,
         host="127.0.0.1",
         port=app.state.settings.app_port,
-        workers=1,
     )

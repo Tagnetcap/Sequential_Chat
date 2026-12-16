@@ -22,16 +22,24 @@ def _extract_host_hostname(host_header: str) -> str:
         end_bracket = value.find("]")
         if end_bracket == -1:
             return ""
+        suffix = value[end_bracket + 1 :]
+        if suffix:
+            if not suffix.startswith(":") or not suffix[1:].isdigit():
+                return ""
         return value[1:end_bracket]
     # Split single host:port; bare IPv6 without brackets is rejected as invalid Host header.
     if ":" in value:
-        host_part, _port = value.split(":", 1)
+        host_part, port = value.split(":", 1)
+        if not port.isdigit():
+            return ""
         return host_part
     return value
 
 
 def _is_local_origin(origin_header: str) -> bool:
     parsed = urlparse(origin_header.strip())
+    if parsed.scheme.lower() not in {"http", "https"}:
+        return False
     hostname = (parsed.hostname or "").lower()
     return hostname in LOCAL_HOSTNAMES
 

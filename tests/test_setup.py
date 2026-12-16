@@ -76,6 +76,82 @@ def test_non_local_host_and_origin_are_forbidden() -> None:
     assert bad_origin.json()["error"]["code"] == "forbidden"
 
 
+def test_static_assets_and_warning_style_served() -> None:
+    app = create_app(settings=load_settings(Path("nonexistent.env")))
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+
+    for path in (
+        "/static/js/main.js",
+        "/static/js/api.js",
+        "/static/js/dom.js",
+        "/static/css/base.css",
+        "/static/css/components.css",
+    ):
+        resp = client.get(path)
+        assert resp.status_code == 200, path
+
+    components_css = client.get("/static/css/components.css").text
+    assert '[data-status="warning"]' in components_css
+
+
+def test_load_settings_parses_custom_values_and_validates_bool(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "LLM_API_KEY=test-key-value",
+                "LLM_BASE_URL=https://api.groq.com/openai/v1",
+                "LLM_MODEL=llama-3.3-70b-versatile",
+                "APP_PORT=8123",
+                "CODE_TIMEOUT_SECONDS=45",
+                "USE_DOCKER=true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    settings = load_settings(env_file)
+    assert settings.llm_base_url == "https://api.groq.com/openai/v1"
+    assert settings.llm_model == "llama-3.3-70b-versatile"
+    assert settings.app_port == 8123
+    assert settings.code_timeout_seconds == 45
+    assert settings.use_docker is True
+    assert "LLM_API_KEY" not in os.environ
+    assert "LLM_MODEL" not in os.environ
+
+    bad_env = tmp_path / "bad.env"
+    bad_env.write_text("USE_DOCKER=maybe\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid boolean setting value"):
+        load_settings(bad_env)
+
+
+def test_local_and_malformed_host_origin_variants() -> None:
+    app = create_app(settings=load_settings(Path("nonexistent.env")))
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+
+    for valid_host in ("localhost:8000", "[::1]:8000"):
+        resp = client.get(
+            "/api/settings",
+            headers={"Host": valid_host, "Origin": "http://127.0.0.1:8000"},
+        )
+        assert resp.status_code == 200, valid_host
+
+    for bad_host in ("127.0.0.1:abc", "[::1]evil.com"):
+        resp = client.get("/api/settings", headers={"Host": bad_host})
+        assert resp.status_code == 403, bad_host
+        assert resp.json()["error"]["code"] == "forbidden"
+
+    for bad_origin in ("null", "ftp://localhost"):
+        resp = client.get("/api/settings", headers={"Origin": bad_origin})
+        assert resp.status_code == 403, bad_origin
+        assert resp.json()["error"]["code"] == "forbidden"
+
+
 def test_post_requires_json_content_type() -> None:
     app = create_app(settings=load_settings(Path("nonexistent.env")))
     client = TestClient(app, base_url="http://127.0.0.1:8000")

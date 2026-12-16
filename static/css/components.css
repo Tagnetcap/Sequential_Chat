@@ -84,6 +84,10 @@
   color: var(--color-warning);
 }
 
+.status-label[data-status="warning"] {
+  color: var(--color-warning);
+}
+
 .status-label[data-status="completed"] {
   color: var(--color-success);
 }

@@ -7,15 +7,15 @@
 
 | Layer | Choice | Reason |
 |---|---|---|
-| Language | Python 3.11 | Works with AutoGen 0.2 |
-| Agents | `autogen-agentchat~=0.2` | Matches the reference notebook |
-| Web server | FastAPI + Uvicorn, one worker | Small, serves both API and UI |
+| Language | Python 3.10 / 3.11 | Verified on Python 3.10.0 in `.venv` |
+| Agents | `ag2[openai]==0.14.0` (AutoGen 0.2 API) | Locked; `openai==2.54.0` |
+| Web server | `fastapi==0.162.5` + `uvicorn==0.54.0`, one worker | Small, serves both API and UI |
 | Live updates | Server-Sent Events (SSE) | Updates flow one way; replies use `POST` |
 | Database | SQLite through `sqlite3` | No server, no ORM needed |
 | Frontend | HTML, CSS, JavaScript modules | No Node or build step |
 | Markdown | `marked` + `DOMPurify`, stored locally | Safe rendering |
-| Data and news | `yfinance`, `feedparser` | Prices and Google News RSS |
-| Tests | `pytest` | Standard |
+| Data and news | `yfinance==1.8.0`, `feedparser==6.0.14` | Prices and Google News RSS |
+| Tests & tooling | `pytest==8.4.2`, `ruff==0.17.7`, `mypy==2.4.1`, `httpx==0.29.0`, `python-dotenv==1.2.4`, `pydantic==2.14.4` | Verified in Phase 0 |
 
 Streamlit was considered. It is quicker to start, but streaming a blocking agent run and pausing it for review is awkward there. React was not chosen because one screen does not justify a build step.
 
@@ -42,30 +42,32 @@ SQLite  <---------------------- Recorder   Code subprocess (yfinance, RSS)
 | Stage | Pair | Code | Summary | Limits |
 |---|---|---|---|---|
 | 1 | `User_Proxy_Auto` → `Financial_Assistant` | Yes | last message | `max_turns=6` |
-| 2 | `User_Proxy_Auto` → `Researcher` | Yes | LLM reflection | `max_turns=6` |
-| 3 | `User_Proxy` → `Writer` | No | last writer message is the report | 1 draft + 3 revisions |
+| 2 | `User_Proxy_Auto` → `Researcher` | Yes | LLM reflection (`summary_role="user"`) | `max_turns=6` |
+| 3 | `User_Proxy` → `Writer` | No | last writer message is the report | 1 draft + 3 revisions (`max_turns=5` with HITL) |
 
 `max_consecutive_auto_reply=5` applies to the automatic proxy.
 
 ### Integration points in AutoGen 0.2
 | Need | Approach |
 |---|---|
-| Stream messages | `process_message_before_send` hook on every agent |
-| Detect stage completion, block empty summaries | Pass a callable as `summary_method`: run the built-in behaviour, check the text, save it, return it |
-| Human review | Subclass `UserProxyAgent` and override `get_human_input` to wait on a queue |
+| Stream messages | `register_hook("process_message_before_send", hook)` with `(sender, message, recipient, silent) -> message` |
+| Detect stage completion, block empty summaries | Pass a callable `summary_method(sender, recipient, summary_args) -> str`: run `ConversableAgent._last_msg_as_summary` or `ConversableAgent._reflection_with_llm_as_summary`, check the text, save it, return it |
+| Human review | Subclass `UserProxyAgent` and override `get_human_input(self, prompt: str, *, iostream: InputStream \| None = None) -> str` to wait on a queue |
 | News | A small `news_tool.py` copied into the work folder and imported by the Researcher's code |
 
-* The `summary_method` wrapper keeps the `last_msg` and reflection behaviour of the PRD. It may rely on private AutoGen helpers, so the exact version is locked.
+* The `summary_method` wrapper keeps the `last_msg` and reflection behaviour of the PRD. It relies on private AutoGen helpers (`_last_msg_as_summary`, `_reflection_with_llm_as_summary`), so `ag2==0.14.0` is locked.
+* **Phase 0 Gemini reflection finding:** Gemini's OpenAI-compatible endpoint rejects `reflection_with_llm` with HTTP 400 (`Requests ending with a model turn are not supported.`) when using the default trailing `system` summary role. Passing `summary_args={"summary_role": "user", ...}` succeeds.
+* **Phase 0 Windows code-execution finding:** `LocalCommandLineCodeExecutor` invokes `python` from `PATH`, which resolves to the global Python if `.venv` is not activated in `PATH`. In Phase 3, ensure the code executor runs using `.venv`'s Python (`sys.executable`) so `yfinance` and `feedparser` are available.
 * News uses a helper module, not LLM function calling, to avoid compatibility problems between AutoGen 0.2 and Gemini.
 * Task prompts live in `prompts.py`. Edited prompts are stored with the run.
-* The first setup task is a smoke test of Gemini with code execution and reflection. If it fails, switch to Groq before building further.
+* Phase 0 smoke test (`spikes/smoke_test.py`) passed on `gemini-3.8-flash` for code execution, `process_message_before_send`, callable `summary_method`, `get_human_input` override, and `max_turns` interaction.
 
 ### Human review
 1. The override sets the run to `waiting_input` and publishes the draft.
 2. The worker thread waits on the queue.
 3. **Send feedback** puts the text on the queue and the Writer revises.
 4. **Approve & finish** returns `exit`, which ends the chat.
-5. After 3 revisions only approval is offered.
+5. After 3 revisions only approval is offered. Stage 3 uses `max_turns=5` with HITL enabled (verified in Phase 0: `max_turns=4` skips the approval prompt after the 3rd revision, while `max_turns=5` prompts 4 times: draft + 3 revisions + approval).
 6. After 30 minutes without a reply, the run is marked failed and the draft is kept.
 
 With review off, Stage 3 uses `human_input_mode="NEVER"` and `max_turns=1`.
