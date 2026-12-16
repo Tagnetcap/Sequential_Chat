@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Multi-Agent Sequential Workflow Studio</title>
+    <link rel="stylesheet" href="/static/css/tokens.css" />
+    <link rel="stylesheet" href="/static/css/base.css" />
+    <link rel="stylesheet" href="/static/css/components.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-workspace">Skip to workspace</a>
+    <div id="live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="studio-shell">
+      <aside class="studio-sidebar panel" aria-label="Run history and settings">
+        <h2>Workflow Studio</h2>
+        <p class="helper-text">No runs yet.</p>
+        <div id="settings-status" class="field" aria-label="Model connection status">
+          <span class="status-label" data-status="pending">Checking model status...</span>
+        </div>
+      </aside>
+
+      <header class="studio-topbar panel">
+        <h1>Multi-Agent Sequential Workflow Studio</h1>
+        <p class="helper-text">
+          Three-stage research pipeline foundation. Run inputs and stage execution will appear here.
+        </p>
+      </header>
+
+      <main id="main-workspace" class="studio-stages panel">
+        <h2>Pipeline stages</h2>
+        <p class="helper-text">
+          Stage 1 (Stock data) &rarr; Stage 2 (Research) &rarr; Stage 3 (Writing).
+        </p>
+      </main>
+
+      <section class="studio-report panel" aria-label="Report preview">
+        <h2>Report</h2>
+        <p class="helper-text">Completed reports will appear here.</p>
+      </section>
+    </div>
+
+    <script type="module" src="/static/js/main.js"></script>
+  </body>
+</html>

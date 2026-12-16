@@ -1,0 +1,59 @@
+:root {
+  /* Colors (Light theme only) */
+  --color-bg: #F6F7F9;
+  --color-surface: #FFFFFF;
+  --color-ink: #17212B;
+  --color-muted: #52606D;
+  --color-line: #D5DBE1;
+  --color-control-line: #7B8794;
+  --color-action: #1F4FD8;
+  --color-carry: #0F766E;
+  --color-success: #1B7F4B;
+  --color-warning: #8A5A00;
+  --color-danger: #B42318;
+
+  /* Typography families */
+  --font-sans: "Source Sans 3", system-ui, -apple-system, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+
+  /* Type scale */
+  --text-title-size: 1.5rem;
+  --text-title-height: 2rem;
+  --text-heading-size: 1.125rem;
+  --text-heading-height: 1.625rem;
+  --text-body-size: 1rem;
+  --text-body-height: 1.5rem;
+  --text-helper-size: 0.875rem;
+  --text-helper-height: 1.25rem;
+  --text-report-size: 1.125rem;
+  --text-report-height: 1.8125rem;
+  --text-code-size: 0.875rem;
+  --text-code-height: 1.3125rem;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radii */
+  --radius-control: 6px;
+  --radius-panel: 8px;
+
+  /* Layout */
+  --layout-max-width: 1200px;
+  --sidebar-width: 240px;
+  --report-measure: 72ch;
+
+  /* Focus ring */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Motion */
+  --duration-disclosure: 150ms;
+  --duration-thread: 200ms;
+}

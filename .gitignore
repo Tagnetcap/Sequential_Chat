@@ -1,0 +1,14 @@
+.venv/
+.env
+data/
+workspace/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+Thumbs.db
