@@ -18,9 +18,9 @@
 
 ---
 
-![Completed three-stage run with carryover summaries and rendered Markdown report](docs/screenshots/workspace-completed-run.png)
+![Obsidian & Warm Brass workbench showing the 3-stage summary strip, rendered Markdown report, TOC rail, and Run History sidebar](docs/screenshots/workspace-completed-run.png)
 
-*Live workspace showing Stage 1–3 progression, inspected carryover summary passed between agents, and sanitized Markdown comparison output.*
+*Obsidian & Warm Brass tabbed workbench (`Report` view) showing the 3-stage summary strip, sanitized Markdown comparison table, `On this page` outline rail, and vertical-slide `AnimatedList` Run History with search, filtering, rename, and delete.*
 
 ## Highlights
 
@@ -56,11 +56,16 @@ flowchart LR
 
 ## Screenshots
 
+### Stage Pipeline, Interactive Trajectory & Carryover
+![Pipeline & Traces tab showing Stage 1 stock metrics, interactive ActivityRibbon trajectory scrubber, and LatticeLoader carryover thread](docs/screenshots/workspace-pipeline.png)
+
+*`Pipeline & Traces` view showcasing Stage 1 `yfinance` output, the interactive `ActivityRibbon` period trajectory scrubber (`GOOGL`, `NVDA`, `TSLA`), and the `LatticeLoader` carryover connector to Stage 2.*
+
 <details>
 <summary><strong>Landing Desk & Responsive Narrow Layout</strong></summary>
 
 #### Initial Workspace & Presets
-![Workspace empty state with presets and run form](docs/screenshots/workspace-empty.png)
+![Workspace empty state with TechText hero, run composer, and Research Templates](docs/screenshots/workspace-empty.png)
 
 #### Responsive Narrow Viewport
 ![Responsive narrow viewport layout](docs/screenshots/workspace-narrow.png)
