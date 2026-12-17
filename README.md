@@ -2,16 +2,17 @@
 
 # Multi-Agent Sequential Workflow Studio
 
-**A local AutoGen 0.2 + FastAPI + SQLite web workspace for three-stage stock analysis, news research, carryover inspection, and Markdown report writing with optional human-in-the-loop review.**
+**A local AutoGen 0.2 + FastAPI + SQLite + React 19 workspace for three-stage stock analysis, news research, carryover inspection, and Markdown report writing with human-in-the-loop review.**
 
 ![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11-3776AB?logo=python&logoColor=white)
 ![AutoGen](https://img.shields.io/badge/AutoGen%200.2-ag2%200.14.0-0F766E)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.162.5-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React%2019-Vite%206-61DAFB?logo=react&logoColor=111113)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-60%20passed-2E7D32)
+![Tests](https://img.shields.io/badge/Tests-62%20passed-2E7D32)
 ![Lint](https://img.shields.io/badge/Checks-Ruff%20%2B%20Mypy-4B5563)
 
-[Architecture](#architecture) • [Screenshots](#screenshots) • [Quickstart](#quickstart-windows) • [Configuration](#configuration) • [API](#api-overview) • [Offline Demo](#offline-demo-backup) • [Security](#security--disclaimer)
+[Highlights](#highlights) • [Architecture](#architecture) • [Quickstart](#quickstart-windows) • [Configuration](#configuration) • [API](#api-overview) • [Project Structure](#project-structure) • [Security](#security--disclaimer)
 
 </div>
 
@@ -24,17 +25,18 @@
 ## Highlights
 
 * **Transparent Sequential Carryover:** Inspect every stage's live transcript, generated Python code blocks, execution output, and exact carryover summary passed from one agent pair to the next.
-* **Human-in-the-Loop Review (Stage 3):** Pause before finalizing to request up to **3 revisions** (`queue.Queue` + stale-revision lock + 30-minute timeout), or toggle review off for autonomous completion.
-* **Real-Time SSE Streaming & Resume:** Refreshing or reconnecting reloads state from SQLite and resumes numbered live events via `Last-Event-ID`.
-* **Automatic Provider Failover:** Uses Gemini's OpenAI-compatible endpoint by default with automatic failover to Groq (`OPEN_AI` `config_list`) when `FALLBACK_LLM_API_KEY` is configured.
-* **Zero-Build Vanilla UI:** Single-page HTML/CSS/ES-module interface with editable prompts, one-click presets, Copy/Download `.md`, and offline local `marked` + `DOMPurify` sanitization.
-* **Crash Recovery & Guardrails:** Partial unique SQLite index permits one active run at a time, startup recovery marks interrupted runs failed safely, and API keys are never added to `os.environ` or logs.
+* **Obsidian & Warm Brass Workbench:** Clean tabbed UI (`Report` + `Pipeline & Traces`) built with React 19, Vite, locally bundled `@fontsource` fonts, and interactive React Bits components (`DotGrid`, `Crosshair`, `TechText`, `SpotlightCard`, `ClickSpark`, `DecryptedText`, `LatticeLoader`, `HoldButton`).
+* **Interactive Trajectory & Citations:** Stage 1 extracts period price metrics into an interactive `ActivityRibbon` scrubber (`start` → `end` delta with rolling digits), while Stage 2 news citations render as an expandable `SourceStack` at the bottom of the report.
+* **Run History CRUD (`AnimatedList`):** Smooth vertical-slide Run History sidebar supporting instant search (`q`), status filtering (`All` / `Done` / `Failed`), inline rename (`PATCH`), single delete (`DELETE`), and bulk clear finished.
+* **Human-in-the-Loop Review (Stage 3):** Pause before finalizing using a press-and-hold `HoldButton` to approve or request up to **3 revisions** (`queue.Queue` + stale-revision lock + 30-minute timeout), or toggle review off for autonomous completion.
+* **Real-Time SSE Streaming & Failover:** Refreshing or reconnecting reloads state from SQLite and resumes numbered live events via `Last-Event-ID`, with automatic Gemini → Groq failover (`OPEN_AI` `config_list`) when `FALLBACK_LLM_API_KEY` is configured.
+* **Crash Recovery & Guardrails:** Partial unique SQLite index enforces one active run at a time, startup recovery marks interrupted runs failed safely, and API keys never enter `os.environ` or logs.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Browser["Browser UI (HTML / ES Modules)"] -->|POST /api/runs & /feedback| API["FastAPI Routes (127.0.0.1)"]
+    Browser["Browser UI (React 19 / Vite / React Bits)"] -->|POST /api/runs & /feedback| API["FastAPI Routes (127.0.0.1)"]
     API -->|SSE Last-Event-ID| Browser
     API --> RM["RunManager (Worker Thread & Queue)"]
     RM --> Pipe["AutoGen 0.2 initiate_chats"]
@@ -54,12 +56,13 @@ flowchart LR
 
 ## Screenshots
 
-### Initial Workspace & Presets
+<details>
+<summary><strong>Landing Desk & Responsive Narrow Layout</strong></summary>
+
+#### Initial Workspace & Presets
 ![Workspace empty state with presets and run form](docs/screenshots/workspace-empty.png)
 
-<details>
-<summary><strong>Responsive Narrow Viewport</strong></summary>
-
+#### Responsive Narrow Viewport
 ![Responsive narrow viewport layout](docs/screenshots/workspace-narrow.png)
 
 </details>
@@ -90,6 +93,12 @@ python -m app.main
 
 Open **`http://127.0.0.1:8000`** in your browser.
 
+> To rebuild or develop the frontend (`frontend/` → `static/`):
+> ```powershell
+> cd frontend
+> npm install
+> npm run build
+> ```
 > If PowerShell restricts script execution policies, invoke Python directly without activating: `.\.venv\Scripts\python.exe -m app.main`.
 
 ## Configuration
@@ -117,7 +126,7 @@ No internet or API quota during a live presentation? Seed the included sanitized
 .\.venv\Scripts\python.exe -m app.main
 ```
 
-Select **NVDA, TSLA (30 days)** from **Run history** (or visit the `#run=<id>` URL printed by the script) to walk through all transcripts, carryover summaries, and rendered report output offline.
+Select **NVDA, TSLA (30 days)** from **Run history** (or visit the `#run=<id>` URL printed by the script) to walk through all transcripts, carryover summaries, trajectory scrubbing, sources, and rendered report output offline.
 
 ## API Overview
 
@@ -125,26 +134,40 @@ Select **NVDA, TSLA (30 days)** from **Run history** (or visit the `#run=<id>` U
 |---|---|
 | `GET /api/settings` | Active model name and server-side key status (key never returned) |
 | `GET /api/prompts` | Default Stage 1–3 task prompt templates |
-| `GET /api/runs` | Paginated run history newest first (`limit=1..100`, `offset>=0`) |
+| `GET /api/runs` | Paginated run history newest first (`limit`, `offset`, `q`, `status`) |
 | `POST /api/runs` | Validate tickers/timeframe/prompts, start background worker (`201`, `409` if run active) |
 | `GET /api/runs/{id}` | Full run state, ordered stage transcripts, carryover summaries, and `last_event_id` |
+| `PATCH /api/runs/{id}` | Rename a saved run (`title`, 1–120 chars) |
+| `DELETE /api/runs/{id}` | Delete a finished run and its workspace folder (`409` if active) |
+| `DELETE /api/runs` | Clear all finished runs while keeping any active run |
 | `GET /api/runs/{id}/events` | SSE stream resuming after `?after=` or `Last-Event-ID` (`204` when finished) |
 | `POST /api/runs/{id}/feedback` | Submit Stage 3 `revise` feedback or `approve` (`202`, up to 3 revisions) |
 
 ## Project Structure
 
 ```text
-app/
-  main.py              # FastAPI lifecycle, static serving, localhost entrypoint
-  config.py            # .env loader (dotenv_values), bounds validation, secret redaction
-  agents/              # AutoGen 0.2 pipeline, prompts, HITL queue proxy, news_tool RSS helper
-  api/                 # Middleware (Host/Origin/CSP/JSON), schemas, error handlers, routes
-  db/                  # schema.sql (SQLite WAL + partial unique active index) & repository.py
-  services/            # RunManager SSE/worker orchestration & persistence-first RunRecorder
-static/                # index.html, CSS design tokens/components, ES modules, local marked + DOMPurify
-scripts/               # check.ps1, dev.ps1, seed_demo_run.py
-docs/                  # VIVA_NOTES.md, demo_backup_run.json, screenshots/
-tests/                 # 60 offline unit & integration tests (fake LLM clients, temp SQLite DBs)
+.
+├── app/                     # FastAPI backend, AutoGen 0.2 pipeline, SQLite WAL repository
+│   ├── agents/              # pipeline.py, prompts.py, hitl.py, news_tool.py
+│   ├── api/                 # middleware.py (Host/Origin/CSP), routes.py, schemas.py, errors.py
+│   ├── db/                  # schema.sql, repository.py
+│   ├── services/            # run_manager.py, recorder.py
+│   ├── config.py            # .env loader via dotenv_values() + secret redaction
+│   └── main.py              # Localhost entrypoint and static asset serving
+├── frontend/                # React 19 + Vite + React Bits workspace source
+│   └── src/
+│       ├── components/      # AppHeader, Sidebar, RunComposer, RunWorkbench, ReportPane, StagePipeline
+│       ├── components/reactbits/  # ActivityRibbon, AnimatedList, DotGrid, SourceStack, TechText, etc.
+│       ├── lib/             # API client, Markdown sanitizer, stock metrics & news extractors, theme
+│       └── styles/          # Obsidian & Warm Brass light/dark tokens and component CSS
+├── static/                  # Compiled offline Vite output served by FastAPI (no runtime Node needed)
+├── docs/                    # Specifications (PRD, DESIGN, ARCHITECTURE, DATABASE, API, VIVA_NOTES) & demo run
+├── scripts/                 # check.ps1, dev.ps1, seed_demo_run.py
+├── spikes/                  # Phase 0 AutoGen + Gemini smoke tests
+├── tests/                   # 62 offline unit & integration tests (fake LLM clients, temp SQLite DBs)
+├── AGENTS.md                # Repository coding and workflow rules
+├── pyproject.toml           # Ruff and Mypy configuration
+└── requirements.txt         # Exact pinned Python dependencies
 ```
 
 ## Testing & Code Quality
@@ -160,7 +183,7 @@ Or run individually:
 ```powershell
 .\.venv\Scripts\ruff.exe check .
 .\.venv\Scripts\ruff.exe format --check .
-.\.venv\Scripts\mypy.exe app scripts
+.\.venv\Scripts\mypy.exe app
 .\.venv\Scripts\pytest.exe
 ```
 
@@ -174,10 +197,10 @@ Or run individually:
 
 ## Further Reading
 
-* [`PRD.md`](PRD.md) — Product requirements and core user journeys
-* [`DESIGN.md`](DESIGN.md) — UI layout, typography, tokens, and states
-* [`ARCHITECTURE.md`](ARCHITECTURE.md) — System design, AutoGen 0.2 hooks, and security boundaries
-* [`DATABASE.md`](DATABASE.md) — SQLite schema, valid state transitions, and crash recovery
-* [`API.md`](API.md) — HTTP contracts, SSE event schema, and error codes
-* [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) — Phased implementation roadmap
+* [`docs/PRD.md`](docs/PRD.md) — Product requirements and core user journeys
+* [`docs/DESIGN.md`](docs/DESIGN.md) — UI layout, typography, Obsidian & Warm Brass tokens, and interactions
+* [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System design, AutoGen 0.2 hooks, and security boundaries
+* [`docs/DATABASE.md`](docs/DATABASE.md) — SQLite schema, valid state transitions, and crash recovery
+* [`docs/API.md`](docs/API.md) — HTTP contracts, SSE event schema, and error codes
+* [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — Phased implementation roadmap
 * [`docs/VIVA_NOTES.md`](docs/VIVA_NOTES.md) — Architecture walkthrough, carryover & risk Q&A, demo script

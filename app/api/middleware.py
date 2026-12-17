@@ -15,7 +15,7 @@ LOCAL_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self'; "
-    "style-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "connect-src 'self'; "
     "frame-ancestors 'none'; "
@@ -89,7 +89,7 @@ class LocalOnlyAndJsonMiddleware(BaseHTTPMiddleware):
                 path,
             )
 
-        if request.method.upper() == "POST" and path.startswith("/api/"):
+        if request.method.upper() in {"POST", "PATCH"} and path.startswith("/api/"):
             content_type = request.headers.get("content-type", "")
             media_type = content_type.split(";", 1)[0].strip().lower()
             if media_type != "application/json":

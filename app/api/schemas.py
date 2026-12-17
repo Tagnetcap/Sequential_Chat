@@ -112,6 +112,28 @@ class RunListResponse(BaseModel):
     total: int
 
 
+class UpdateRunRequest(BaseModel):
+    """Validated payload for `PATCH /api/runs/{id}`."""
+
+    title: str
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _validate_title(cls, value: Any) -> str:
+        if not isinstance(value, str):
+            raise ValueError("title must be a string.")
+        cleaned = value.strip()
+        if not 1 <= len(cleaned) <= 120:
+            raise ValueError("Title must be between 1 and 120 characters.")
+        return cleaned
+
+
+class DeleteRunsResponse(BaseModel):
+    """Response body returned by `DELETE /api/runs/{id}` and `DELETE /api/runs`."""
+
+    deleted: int
+
+
 class StageMessageResponse(BaseModel):
     """Single message in a stage transcript."""
 

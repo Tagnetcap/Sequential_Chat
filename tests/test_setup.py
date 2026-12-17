@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,9 @@ def test_index_and_static_tokens_served() -> None:
     assert "text/html" in index_resp.headers["content-type"]
     assert "Multi-Agent Sequential Workflow Studio" in index_resp.text
 
-    css_resp = client.get("/static/css/tokens.css")
+    css_paths = re.findall(r'href="(/static/assets/[^"]+\.css)"', index_resp.text)
+    assert css_paths
+    css_resp = client.get(css_paths[0])
     assert css_resp.status_code == 200
     assert "--color-action" in css_resp.text
 
@@ -80,18 +83,18 @@ def test_static_assets_and_warning_style_served() -> None:
     app = create_app(settings=load_settings(Path("nonexistent.env")))
     client = TestClient(app, base_url="http://127.0.0.1:8000")
 
-    for path in (
-        "/static/js/main.js",
-        "/static/js/api.js",
-        "/static/js/dom.js",
-        "/static/css/base.css",
-        "/static/css/components.css",
-    ):
+    index_html = client.get("/").text
+    js_paths = re.findall(r'src="(/static/assets/[^"]+\.js)"', index_html)
+    css_paths = re.findall(r'href="(/static/assets/[^"]+\.css)"', index_html)
+    assert js_paths
+    assert css_paths
+
+    for path in ("/static/theme-init.js", *js_paths, *css_paths):
         resp = client.get(path)
         assert resp.status_code == 200, path
 
-    components_css = client.get("/static/css/components.css").text
-    assert '[data-status="warning"]' in components_css
+    css_bundle = "\n".join(client.get(p).text for p in css_paths)
+    assert re.search(r'\[data-status="?warning"?\]', css_bundle)
 
 
 def test_load_settings_parses_custom_values_and_validates_bool(

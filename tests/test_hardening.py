@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -54,12 +55,14 @@ def test_security_headers_and_cache_control_across_routes(tmp_path: Path) -> Non
         index_resp = client.get("/")
         assert index_resp.status_code == 200
         _assert_security_headers(index_resp.headers)
-        assert '<h2 id="settings-dialog-title">' in index_resp.text
+        assert "/static/theme-init.js" in index_resp.text
 
-        static_resp = client.get("/static/js/main.js")
+        js_paths = re.findall(r'src="(/static/assets/[^"]+\.js)"', index_resp.text)
+        assert js_paths
+        static_resp = client.get(js_paths[0])
         assert static_resp.status_code == 200
         _assert_security_headers(static_resp.headers)
-        assert "safeParseJson" in static_resp.text
+        assert "settings-dialog-title" in static_resp.text
 
         api_resp = client.get("/api/settings")
         assert api_resp.status_code == 200

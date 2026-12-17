@@ -309,3 +309,51 @@ def test_missing_run_raises_not_found(repo: WorkflowRepository) -> None:
         repo.update_run_status("does-not-exist", "failed", error_code="unknown")
     with pytest.raises(RunNotFoundError):
         repo.update_stage_status("does-not-exist", 1, "running")
+    with pytest.raises(RunNotFoundError):
+        repo.rename_run("does-not-exist", "Updated")
+    with pytest.raises(RunNotFoundError):
+        repo.delete_run("does-not-exist")
+
+
+def test_run_history_search_rename_delete_and_clear(repo: WorkflowRepository) -> None:
+    r1 = repo.create_run(title="NVDA, TSLA (30 days)", inputs=SAMPLE_INPUTS, hitl_enabled=False)
+    repo.update_run_status(r1.id, "completed", final_report_md="# Done 1")
+
+    r2 = repo.create_run(title="AAPL, MSFT (100% test)", inputs=SAMPLE_INPUTS, hitl_enabled=False)
+    repo.update_run_status(r2.id, "failed", error_code="unknown")
+
+    active = repo.create_run(title="GOOGL active", inputs=SAMPLE_INPUTS, hitl_enabled=True)
+
+    # Filter by query (including literal % wildcard escaping) and status.
+    pct_items, pct_total = repo.list_runs(query="100%")
+    assert pct_total == 1
+    assert [item.id for item in pct_items] == [r2.id]
+
+    done_items, done_total = repo.list_runs(status_filter="completed")
+    assert done_total == 1
+    assert [item.id for item in done_items] == [r1.id]
+
+    # Rename completed run.
+    renamed = repo.rename_run(r1.id, "Nvidia vs Tesla Q4")
+    assert renamed.title == "Nvidia vs Tesla Q4"
+    loaded_r1 = repo.get_run(r1.id)
+    assert loaded_r1 is not None
+    assert loaded_r1.title == "Nvidia vs Tesla Q4"
+
+    with pytest.raises(DatabaseError):
+        repo.rename_run(r1.id, "   ")
+
+    # Active run cannot be deleted.
+    with pytest.raises(ActiveRunExistsError):
+        repo.delete_run(active.id)
+
+    # Delete finished run cascades stages.
+    repo.delete_run(r1.id)
+    assert repo.get_run(r1.id) is None
+
+    # Clear finished deletes remaining finished runs while keeping active.
+    cleared_ids = repo.clear_finished_runs()
+    assert cleared_ids == [r2.id]
+    remaining, total_remaining = repo.list_runs()
+    assert total_remaining == 1
+    assert [item.id for item in remaining] == [active.id]

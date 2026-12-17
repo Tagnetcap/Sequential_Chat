@@ -12,3 +12,4 @@ __pycache__/
 *.db-shm
 .DS_Store
 Thumbs.db
+frontend/node_modules/

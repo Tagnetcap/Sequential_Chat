@@ -106,6 +106,10 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _row_to_stage(row: sqlite3.Row) -> StageRecord:
     return StageRecord(
         id=str(row["id"]),
@@ -345,24 +349,47 @@ class WorkflowRepository:
             stages = self._fetch_stages(conn, str(row["id"]))
             return _row_to_run(row, stages)
 
-    def list_runs(self, *, limit: int = 20, offset: int = 0) -> tuple[list[RunSummaryRecord], int]:
-        """Return paginated run summaries newest first and total run count."""
+    def list_runs(
+        self,
+        *,
+        limit: int = 20,
+        offset: int = 0,
+        query: str | None = None,
+        status_filter: str | None = None,
+    ) -> tuple[list[RunSummaryRecord], int]:
+        """Return paginated run summaries newest first and total matching count."""
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100.")
         if offset < 0:
             raise ValueError("offset must be non-negative.")
 
+        clauses: list[str] = []
+        params: list[Any] = []
+        cleaned_query = (query or "").strip()
+        if cleaned_query:
+            clauses.append("LOWER(title) LIKE LOWER(?) ESCAPE '\\'")
+            params.append(f"%{_escape_like(cleaned_query)}%")
+        if status_filter is not None:
+            clauses.append("status = ?")
+            params.append(status_filter)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
         with self._connect() as conn:
-            total_row = conn.execute("SELECT COUNT(*) AS total FROM workflow_runs").fetchone()
+            total_row = conn.execute(
+                f"SELECT COUNT(*) AS total FROM workflow_runs {where_sql}",
+                params,
+            ).fetchone()
             total = int(total_row["total"]) if total_row is not None else 0
             rows = conn.execute(
-                """
+                f"""
                 SELECT id, title, status, created_at
                 FROM workflow_runs
+                {where_sql}
                 ORDER BY created_at DESC, rowid DESC
                 LIMIT ? OFFSET ?
                 """,
-                (limit, offset),
+                (*params, limit, offset),
             ).fetchall()
             items = [
                 RunSummaryRecord(
@@ -374,6 +401,57 @@ class WorkflowRepository:
                 for row in rows
             ]
             return items, total
+
+    def rename_run(self, run_id: str, new_title: str) -> RunSummaryRecord:
+        """Update the title of an existing run and return its compact summary."""
+        cleaned = new_title.strip()
+        if not 1 <= len(cleaned) <= 120:
+            raise DatabaseError("Run title must be between 1 and 120 characters.")
+
+        with self._connect() as conn:
+            self._fetch_run_row(conn, run_id)
+            conn.execute(
+                """
+                UPDATE workflow_runs
+                SET title = ?
+                WHERE id = ?
+                """,
+                (cleaned, run_id),
+            )
+            updated = self._fetch_run_row(conn, run_id)
+            return RunSummaryRecord(
+                id=str(updated["id"]),
+                title=str(updated["title"]),
+                status=str(updated["status"]),
+                created_at=str(updated["created_at"]),
+            )
+
+    def delete_run(self, run_id: str) -> None:
+        """Delete a finished run (and its cascaded stages); refuse active runs."""
+        with self._connect() as conn:
+            row = self._fetch_run_row(conn, run_id)
+            if str(row["status"]) in {"running", "waiting_input"}:
+                raise ActiveRunExistsError("Cannot delete an active workflow run.")
+            conn.execute("DELETE FROM workflow_runs WHERE id = ?", (run_id,))
+
+    def clear_finished_runs(self) -> list[str]:
+        """Delete all completed or failed runs and return their IDs."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id FROM workflow_runs
+                WHERE status IN ('completed', 'failed')
+                """
+            ).fetchall()
+            deleted_ids = [str(row["id"]) for row in rows]
+            if not deleted_ids:
+                return []
+            placeholders = ", ".join("?" for _ in deleted_ids)
+            conn.execute(
+                f"DELETE FROM workflow_runs WHERE id IN ({placeholders})",
+                deleted_ids,
+            )
+            return deleted_ids
 
     def update_run_status(
         self,

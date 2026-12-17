@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
@@ -9,6 +11,7 @@ from app.api.errors import AppError
 from app.api.schemas import (
     CreateRunRequest,
     CreateRunResponse,
+    DeleteRunsResponse,
     FeedbackRequest,
     FeedbackResponse,
     PromptsResponse,
@@ -18,6 +21,7 @@ from app.api.schemas import (
     SettingsResponse,
     StageDetailResponse,
     StageMessageResponse,
+    UpdateRunRequest,
 )
 from app.config import Settings
 from app.db import ActiveRunExistsError, RunNotFoundError
@@ -81,10 +85,19 @@ async def list_runs(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    q: str | None = Query(default=None, max_length=120),
+    status_filter: Literal["running", "waiting_input", "completed", "failed"] | None = Query(
+        default=None, alias="status"
+    ),
 ) -> RunListResponse:
-    """Return paginated run history newest first."""
+    """Return paginated run history newest first with optional title search and status filter."""
     run_manager: RunManager = request.app.state.run_manager
-    records, total = run_manager.list_runs(limit=limit, offset=offset)
+    records, total = run_manager.list_runs(
+        limit=limit,
+        offset=offset,
+        query=q,
+        status_filter=status_filter,
+    )
     items = [
         RunSummaryItem(
             id=record.id,
@@ -95,6 +108,59 @@ async def list_runs(
         for record in records
     ]
     return RunListResponse(items=items, total=total)
+
+
+@router.patch("/runs/{run_id}", response_model=RunSummaryItem)
+async def update_run(
+    request: Request,
+    run_id: str,
+    payload: UpdateRunRequest,
+) -> RunSummaryItem:
+    """Rename a saved run in history."""
+    run_manager: RunManager = request.app.state.run_manager
+    try:
+        updated = run_manager.rename_run(run_id, payload.title)
+    except RunNotFoundError as exc:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="Workflow run not found.",
+        ) from exc
+    return RunSummaryItem(
+        id=updated.id,
+        title=updated.title,
+        status=updated.status,
+        created_at=updated.created_at,
+    )
+
+
+@router.delete("/runs/{run_id}", response_model=DeleteRunsResponse)
+async def delete_run(request: Request, run_id: str) -> DeleteRunsResponse:
+    """Delete a finished run from history."""
+    run_manager: RunManager = request.app.state.run_manager
+    try:
+        run_manager.delete_run(run_id)
+    except RunNotFoundError as exc:
+        raise AppError(
+            status_code=404,
+            code="not_found",
+            message="Workflow run not found.",
+        ) from exc
+    except ActiveRunExistsError as exc:
+        raise AppError(
+            status_code=409,
+            code="run_active",
+            message="Cannot delete an active workflow run.",
+        ) from exc
+    return DeleteRunsResponse(deleted=1)
+
+
+@router.delete("/runs", response_model=DeleteRunsResponse)
+async def clear_finished_runs(request: Request) -> DeleteRunsResponse:
+    """Delete all finished runs from history while preserving any active run."""
+    run_manager: RunManager = request.app.state.run_manager
+    deleted_count = run_manager.clear_finished_runs()
+    return DeleteRunsResponse(deleted=deleted_count)
 
 
 @router.post("/runs", response_model=CreateRunResponse, status_code=status.HTTP_201_CREATED)

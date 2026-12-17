@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import queue
+import shutil
 import threading
 import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -165,9 +166,50 @@ class RunManager:
         *,
         limit: int = 20,
         offset: int = 0,
+        query: str | None = None,
+        status_filter: str | None = None,
     ) -> tuple[list[RunSummaryRecord], int]:
         """Return paginated run summaries newest first."""
-        return self._repository.list_runs(limit=limit, offset=offset)
+        return self._repository.list_runs(
+            limit=limit,
+            offset=offset,
+            query=query,
+            status_filter=status_filter,
+        )
+
+    def rename_run(self, run_id: str, title: str) -> RunSummaryRecord:
+        """Rename a saved run's title."""
+        return self._repository.rename_run(run_id, title)
+
+    def _remove_run_workspace(self, run_id: str) -> None:
+        if self._workspace_root is None:
+            return
+        try:
+            root = self._workspace_root.resolve()
+            target = (root / run_id).resolve()
+            if target != root and root in target.parents and target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+        except OSError:
+            pass
+
+    def delete_run(self, run_id: str) -> None:
+        """Delete a finished run from persistence, session cache, and workspace."""
+        self._repository.delete_run(run_id)
+        with self._lock:
+            self._sessions.pop(run_id, None)
+        self._remove_run_workspace(run_id)
+
+    def clear_finished_runs(self) -> int:
+        """Delete all finished runs while leaving any active run untouched."""
+        deleted_ids = self._repository.clear_finished_runs()
+        if not deleted_ids:
+            return 0
+        with self._lock:
+            for run_id in deleted_ids:
+                self._sessions.pop(run_id, None)
+        for run_id in deleted_ids:
+            self._remove_run_workspace(run_id)
+        return len(deleted_ids)
 
     def get_run_with_last_event_id(self, run_id: str) -> tuple[RunRecord, int] | None:
         """Return a persisted run along with its latest live event ID (0 if none)."""

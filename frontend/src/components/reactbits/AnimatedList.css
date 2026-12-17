@@ -1,0 +1,222 @@
+.animated-list {
+  position: relative;
+  width: var(--al-width, 100%);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.animated-list__viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 3px 4px 1px;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-scrollbar-thumb) transparent;
+}
+
+.animated-list__viewport:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: -2px;
+  border-radius: var(--radius-control);
+}
+
+.animated-list__viewport--bare {
+  scrollbar-width: none;
+}
+
+.animated-list__viewport--bare::-webkit-scrollbar {
+  display: none;
+}
+
+.animated-list__track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--al-gap, 6px);
+}
+
+.animated-list__item {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--al-radius, 6px);
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  will-change: transform, opacity;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.animated-list__item:hover {
+  background-color: var(--color-surface-elevated);
+  border-color: var(--color-control-line);
+}
+
+.animated-list__item[data-active="true"] {
+  background-color: color-mix(in oklab, var(--color-action) 9%, var(--color-surface));
+  border-color: color-mix(in oklab, var(--color-action) 36%, var(--color-line));
+}
+
+.animated-list__indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  will-change: transform, height;
+}
+
+.animated-list__ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--al-radius, 6px);
+  border: 1.5px solid var(--al-ring, var(--color-action));
+  background: var(--al-ring-fill, color-mix(in oklab, var(--color-action) 6%, transparent));
+  box-sizing: border-box;
+}
+
+.animated-list__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.animated-list__title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.animated-list__description {
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Compact Run History item layout inside AnimatedList */
+.history-al-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 9px;
+  min-width: 0;
+}
+
+.history-al-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.history-al-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.history-al-icon {
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+
+.animated-list__item[data-active="true"] .history-al-icon {
+  color: var(--color-action);
+}
+
+.history-al-title {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.animated-list__item[data-active="true"] .history-al-title {
+  color: var(--color-action);
+  font-weight: 600;
+}
+
+.history-al-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 19px;
+}
+
+.history-al-time {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-al-actions,
+.history-al-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.history-al-actions {
+  opacity: 0.45;
+  transition: opacity 160ms ease;
+}
+
+.animated-list__item:hover .history-al-actions,
+.animated-list__item:focus-within .history-al-actions,
+.animated-list__item[data-active="true"] .history-al-actions {
+  opacity: 1;
+}
+
+.history-al-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: var(--al-radius, 6px);
+  background-color: var(--color-surface);
+  box-sizing: border-box;
+}
+
+.history-al-rename-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-action);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface-elevated);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  outline: none;
+}

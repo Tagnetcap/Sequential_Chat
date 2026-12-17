@@ -375,3 +375,83 @@ def test_list_runs_query_bounds(tmp_path: Path, bad_limit: int) -> None:
     with TestClient(app, base_url="http://127.0.0.1:8000") as client:
         resp = client.get(f"/api/runs?limit={bad_limit}")
         assert resp.status_code == 422
+
+
+def test_run_history_crud_and_filters_api(tmp_path: Path) -> None:
+    ws_root = tmp_path / "ws"
+    app = create_app(
+        settings=_make_settings(),
+        db_path=tmp_path / "history_crud.db",
+        workspace_root=ws_root,
+        pipeline_runner=_build_happy_runner(),
+    )
+    with TestClient(app, base_url="http://127.0.0.1:8000") as client:
+        run1_id = client.post(
+            "/api/runs",
+            json={"tickers": ["NVDA", "TSLA"], "timeframe_days": 30, "hitl_enabled": False},
+        ).json()["id"]
+        assert app.state.run_manager.wait_for_run(run1_id, timeout=5.0)
+        (ws_root / run1_id).mkdir(parents=True, exist_ok=True)
+
+        run2_id = client.post(
+            "/api/runs",
+            json={"tickers": ["AAPL"], "timeframe_days": 14, "hitl_enabled": False},
+        ).json()["id"]
+        assert app.state.run_manager.wait_for_run(run2_id, timeout=5.0)
+
+        # Search query + status filter.
+        filtered = client.get("/api/runs?q=AAPL&status=completed").json()
+        assert filtered["total"] == 1
+        assert [item["id"] for item in filtered["items"]] == [run2_id]
+
+        # Rename run via PATCH.
+        bad_ct = client.patch(
+            f"/api/runs/{run1_id}",
+            content='{"title":"x"}',
+            headers={"Content-Type": "text/plain"},
+        )
+        assert bad_ct.status_code == 415
+
+        bad_title = client.patch(f"/api/runs/{run1_id}", json={"title": "   "})
+        assert bad_title.status_code == 422
+
+        missing_patch = client.patch("/api/runs/missing-id", json={"title": "Renamed"})
+        assert missing_patch.status_code == 404
+
+        renamed = client.patch(f"/api/runs/{run1_id}", json={"title": "Semiconductor Note"})
+        assert renamed.status_code == 200
+        assert renamed.json()["title"] == "Semiconductor Note"
+
+        # Delete single finished run also removes its workspace folder.
+        assert client.delete("/api/runs/missing-id").status_code == 404
+        deleted = client.delete(f"/api/runs/{run1_id}")
+        assert deleted.status_code == 200
+        assert deleted.json() == {"deleted": 1}
+        assert not (ws_root / run1_id).exists()
+        assert client.get(f"/api/runs/{run1_id}").status_code == 404
+
+        # Start an active run and confirm active delete is 409 while clear finished preserves it.
+        gate = threading.Event()
+        stage1_done = threading.Event()
+        app.state.run_manager._pipeline_runner = _build_happy_runner(
+            gate=gate, stage1_done=stage1_done
+        )
+        active_id = client.post(
+            "/api/runs",
+            json={"tickers": ["GOOGL"], "hitl_enabled": False},
+        ).json()["id"]
+        assert stage1_done.wait(timeout=3.0)
+
+        active_del = client.delete(f"/api/runs/{active_id}")
+        assert active_del.status_code == 409
+        assert active_del.json()["error"]["code"] == "run_active"
+
+        cleared = client.delete("/api/runs")
+        assert cleared.status_code == 200
+        assert cleared.json() == {"deleted": 1}
+
+        gate.set()
+        assert app.state.run_manager.wait_for_run(active_id, timeout=5.0)
+        remaining = client.get("/api/runs").json()
+        assert remaining["total"] == 1
+        assert [item["id"] for item in remaining["items"]] == [active_id]

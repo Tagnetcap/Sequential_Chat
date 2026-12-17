@@ -1,0 +1,250 @@
+:root {
+  color-scheme: light dark;
+
+  /* Raw light palette — Obsidian & Warm Brass (Default) */
+  --color-bg-light: #F3F1EA;
+  --color-surface-light: #FFFFFF;
+  --color-surface-elevated-light: #EDEAE0;
+  --color-sidebar-bg-light: #E8E4D8;
+  --color-ink-light: #141413;
+  --color-muted-light: #59564D;
+  --color-line-light: #D2CCB9;
+  --color-control-line-light: #9A927E;
+  --color-action-light: #A16207;
+  --color-action-bg-light: #B45309;
+  --color-action-hover-light: #92400E;
+  --color-action-ink-light: #FFFFFF;
+  --color-carry-light: #57534E;
+  --color-success-light: #15803D;
+  --color-warning-light: #B45309;
+  --color-danger-light: #B91C1C;
+  --color-dot-base-light: rgba(89, 86, 77, 0.22);
+  --color-dot-active-light: rgba(161, 98, 7, 0.85);
+  --color-spotlight-light: rgba(180, 83, 9, 0.06);
+  --color-border-glow-light: rgba(161, 98, 7, 0.28);
+  --color-cursor-ring-light: rgba(20, 20, 19, 0.32);
+  --color-cursor-glow-light: rgba(20, 20, 19, 0.05);
+  --color-spark-light: #A16207;
+  --color-scrollbar-track-light: #E8E4D8;
+  --color-scrollbar-thumb-light: #B5AE99;
+  --shadow-panel-light: none;
+  --shadow-card-light: 0 1px 3px rgb(20 20 19 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.85);
+  --shadow-card-hover-light: 0 8px 20px rgb(20 20 19 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.95);
+  --shadow-dialog-light: 0 20px 48px rgb(20 20 19 / 0.18);
+
+  /* Raw dark palette — Obsidian & Warm Brass (Default) */
+  --color-bg-dark: #09090B;
+  --color-surface-dark: #14151B;
+  --color-surface-elevated-dark: #1E202A;
+  --color-sidebar-bg-dark: #0E0F13;
+  --color-ink-dark: #F3F2ED;
+  --color-muted-dark: #A0A2B0;
+  --color-line-dark: #2E3140;
+  --color-control-line-dark: #4B5066;
+  --color-action-dark: #E5A93C;
+  --color-action-bg-dark: #E5A93C;
+  --color-action-hover-dark: #F0BC5E;
+  --color-action-ink-dark: #111113;
+  --color-carry-dark: #A8A29E;
+  --color-success-dark: #4ADE80;
+  --color-warning-dark: #FBBF24;
+  --color-danger-dark: #F87171;
+  --color-dot-base-dark: rgba(160, 162, 176, 0.22);
+  --color-dot-active-dark: rgba(229, 169, 60, 0.85);
+  --color-spotlight-dark: rgba(229, 169, 60, 0.07);
+  --color-border-glow-dark: rgba(229, 169, 60, 0.32);
+  --color-cursor-ring-dark: rgba(229, 169, 60, 0.35);
+  --color-cursor-glow-dark: rgba(229, 169, 60, 0.06);
+  --color-spark-dark: #E5A93C;
+  --color-scrollbar-track-dark: #0E0F13;
+  --color-scrollbar-thumb-dark: #383B4D;
+  --shadow-panel-dark: none;
+  --shadow-card-dark: 0 2px 10px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-card-hover-dark: 0 10px 26px rgb(0 0 0 / 0.56), inset 0 1px 0 rgb(255 255 255 / 0.09);
+  --shadow-dialog-dark: 0 24px 60px rgb(0 0 0 / 0.72);
+
+  /* Fallback semantic tokens */
+  --color-bg: var(--color-bg-light);
+  --color-surface: var(--color-surface-light);
+  --color-surface-elevated: var(--color-surface-elevated-light);
+  --color-sidebar-bg: var(--color-sidebar-bg-light);
+  --color-ink: var(--color-ink-light);
+  --color-muted: var(--color-muted-light);
+  --color-line: var(--color-line-light);
+  --color-control-line: var(--color-control-line-light);
+  --color-action: var(--color-action-light);
+  --color-action-bg: var(--color-action-bg-light);
+  --color-action-hover: var(--color-action-hover-light);
+  --color-action-ink: var(--color-action-ink-light);
+  --color-carry: var(--color-carry-light);
+  --color-success: var(--color-success-light);
+  --color-warning: var(--color-warning-light);
+  --color-danger: var(--color-danger-light);
+  --color-dot-base: var(--color-dot-base-light);
+  --color-dot-active: var(--color-dot-active-light);
+  --color-spotlight: var(--color-spotlight-light);
+  --color-border-glow: var(--color-border-glow-light);
+  --color-cursor-ring: var(--color-cursor-ring-light);
+  --color-cursor-glow: var(--color-cursor-glow-light);
+  --color-spark: var(--color-spark-light);
+  --color-scrollbar-track: var(--color-scrollbar-track-light);
+  --color-scrollbar-thumb: var(--color-scrollbar-thumb-light);
+  --shadow-panel: var(--shadow-panel-light);
+  --shadow-card: var(--shadow-card-light);
+  --shadow-card-hover: var(--shadow-card-hover-light);
+  --shadow-dialog: var(--shadow-dialog-light);
+
+  /* Typography families */
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Type scale */
+  --text-title-size: 1.5rem;
+  --text-title-height: 2rem;
+  --text-heading-size: 1.125rem;
+  --text-heading-height: 1.55rem;
+  --text-body-size: 0.9375rem;
+  --text-body-height: 1.45rem;
+  --text-helper-size: 0.8125rem;
+  --text-helper-height: 1.2rem;
+  --text-report-size: 1.125rem;
+  --text-report-height: 1.78rem;
+  --text-code-size: 0.8125rem;
+  --text-code-height: 1.28rem;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Architectural broadsheet radii */
+  --radius-control: 4px;
+  --radius-panel: 6px;
+  --radius-pill: 4px;
+
+  /* Layout */
+  --sidebar-width: 268px;
+  --report-measure: 68ch;
+
+  /* Focus ring */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Motion */
+  --duration-disclosure: 180ms;
+  --duration-thread: 220ms;
+
+  accent-color: var(--color-action);
+  scrollbar-color: var(--color-scrollbar-thumb) var(--color-scrollbar-track);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --shadow-panel: var(--shadow-panel-dark);
+  --shadow-card: var(--shadow-card-dark);
+  --shadow-card-hover: var(--shadow-card-hover-dark);
+  --shadow-dialog: var(--shadow-dialog-dark);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --shadow-panel: var(--shadow-panel-light);
+  --shadow-card: var(--shadow-card-light);
+  --shadow-card-hover: var(--shadow-card-hover-light);
+  --shadow-dialog: var(--shadow-dialog-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: var(--color-bg-dark);
+    --color-surface: var(--color-surface-dark);
+    --color-surface-elevated: var(--color-surface-elevated-dark);
+    --color-sidebar-bg: var(--color-sidebar-bg-dark);
+    --color-ink: var(--color-ink-dark);
+    --color-muted: var(--color-muted-dark);
+    --color-line: var(--color-line-dark);
+    --color-control-line: var(--color-control-line-dark);
+    --color-action: var(--color-action-dark);
+    --color-action-bg: var(--color-action-bg-dark);
+    --color-action-hover: var(--color-action-hover-dark);
+    --color-action-ink: var(--color-action-ink-dark);
+    --color-carry: var(--color-carry-dark);
+    --color-success: var(--color-success-dark);
+    --color-warning: var(--color-warning-dark);
+    --color-danger: var(--color-danger-dark);
+    --color-dot-base: var(--color-dot-base-dark);
+    --color-dot-active: var(--color-dot-active-dark);
+    --color-spotlight: var(--color-spotlight-dark);
+    --color-border-glow: var(--color-border-glow-dark);
+    --color-cursor-ring: var(--color-cursor-ring-dark);
+    --color-cursor-glow: var(--color-cursor-glow-dark);
+    --color-spark: var(--color-spark-dark);
+    --color-scrollbar-track: var(--color-scrollbar-track-dark);
+    --color-scrollbar-thumb: var(--color-scrollbar-thumb-dark);
+    --shadow-panel: var(--shadow-panel-dark);
+    --shadow-card: var(--shadow-card-dark);
+    --shadow-card-hover: var(--shadow-card-hover-dark);
+    --shadow-dialog: var(--shadow-dialog-dark);
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --color-bg: light-dark(var(--color-bg-light), var(--color-bg-dark));
+    --color-surface: light-dark(var(--color-surface-light), var(--color-surface-dark));
+    --color-surface-elevated: light-dark(
+      var(--color-surface-elevated-light),
+      var(--color-surface-elevated-dark)
+    );
+    --color-sidebar-bg: light-dark(var(--color-sidebar-bg-light), var(--color-sidebar-bg-dark));
+    --color-ink: light-dark(var(--color-ink-light), var(--color-ink-dark));
+    --color-muted: light-dark(var(--color-muted-light), var(--color-muted-dark));
+    --color-line: light-dark(var(--color-line-light), var(--color-line-dark));
+    --color-control-line: light-dark(
+      var(--color-control-line-light),
+      var(--color-control-line-dark)
+    );
+    --color-action: light-dark(var(--color-action-light), var(--color-action-dark));
+    --color-action-bg: light-dark(var(--color-action-bg-light), var(--color-action-bg-dark));
+    --color-action-hover: light-dark(
+      var(--color-action-hover-light),
+      var(--color-action-hover-dark)
+    );
+    --color-action-ink: light-dark(var(--color-action-ink-light), var(--color-action-ink-dark));
+    --color-carry: light-dark(var(--color-carry-light), var(--color-carry-dark));
+    --color-success: light-dark(var(--color-success-light), var(--color-success-dark));
+    --color-warning: light-dark(var(--color-warning-light), var(--color-warning-dark));
+    --color-danger: light-dark(var(--color-danger-light), var(--color-danger-dark));
+    --color-dot-base: light-dark(var(--color-dot-base-light), var(--color-dot-base-dark));
+    --color-dot-active: light-dark(var(--color-dot-active-light), var(--color-dot-active-dark));
+    --color-spotlight: light-dark(var(--color-spotlight-light), var(--color-spotlight-dark));
+    --color-border-glow: light-dark(var(--color-border-glow-light), var(--color-border-glow-dark));
+    --color-cursor-ring: light-dark(var(--color-cursor-ring-light), var(--color-cursor-ring-dark));
+    --color-cursor-glow: light-dark(var(--color-cursor-glow-light), var(--color-cursor-glow-dark));
+    --color-spark: light-dark(var(--color-spark-light), var(--color-spark-dark));
+    --color-scrollbar-track: light-dark(
+      var(--color-scrollbar-track-light),
+      var(--color-scrollbar-track-dark)
+    );
+    --color-scrollbar-thumb: light-dark(
+      var(--color-scrollbar-thumb-light),
+      var(--color-scrollbar-thumb-dark)
+    );
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --color-line: CanvasText;
+    --color-control-line: ButtonText;
+    --shadow-panel: none;
+    --shadow-card: none;
+    --shadow-card-hover: none;
+    --shadow-dialog: none;
+  }
+}
