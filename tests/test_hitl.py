@@ -57,14 +57,21 @@ def _make_fake_model_client() -> type[Any]:
         def create(self, params: dict[str, Any]) -> _FakeResponse:
             messages = list(params.get("messages", []))
             sys_prompt = str(messages[0].get("content", "")) if messages else ""
+            joined = "\n".join(str(m.get("content", "")) for m in messages)
             last_content = str(messages[-1].get("content", "")) if messages else ""
 
             if STAGE2_REFLECTION_PROMPT in last_content:
                 reply = "NVDA gained +8.0% on AI demand."
             elif "Financial_Assistant" in sys_prompt:
-                reply = "NVDA: $140.00 USD (+8.0%) as of 2026-12-16. TERMINATE"
+                if "exitcode: 0" not in joined:
+                    reply = "```python\nprint('NVDA: $140.00 USD (+8.0%) as of 2026-12-16')\n```"
+                else:
+                    reply = "NVDA: $140.00 USD (+8.0%) as of 2026-12-16. TERMINATE"
             elif "Researcher" in sys_prompt:
-                reply = "News confirmed AI demand for NVDA. TERMINATE"
+                if "exitcode: 0" not in joined:
+                    reply = "```python\nprint('HITL_NEWS_OK')\n```"
+                else:
+                    reply = "News confirmed AI demand for NVDA. TERMINATE"
             elif "Writer" in sys_prompt:
                 user_turns = [m for m in messages if m.get("role") == "user"]
                 rev_num = max(0, len(user_turns) - 1)

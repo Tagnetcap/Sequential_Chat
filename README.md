@@ -9,7 +9,7 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.162.5-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React%2019-Vite%206-61DAFB?logo=react&logoColor=111113)
 ![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-62%20passed-2E7D32)
+![Tests](https://img.shields.io/badge/Tests-65%20passed-2E7D32)
 ![Lint](https://img.shields.io/badge/Checks-Ruff%20%2B%20Mypy-4B5563)
 
 [Highlights](#highlights) • [Architecture](#architecture) • [Quickstart](#quickstart-windows) • [Configuration](#configuration) • [API](#api-overview) • [Project Structure](#project-structure) • [Security](#security--disclaimer)
@@ -29,8 +29,8 @@
 * **Interactive Trajectory & Citations:** Stage 1 extracts period price metrics into an interactive `ActivityRibbon` scrubber (`start` → `end` delta with rolling digits), while Stage 2 news citations render as an expandable `SourceStack` at the bottom of the report.
 * **Run History CRUD (`AnimatedList`):** Smooth vertical-slide Run History sidebar supporting instant search (`q`), status filtering (`All` / `Done` / `Failed`), inline rename (`PATCH`), single delete (`DELETE`), and bulk clear finished.
 * **Human-in-the-Loop Review (Stage 3):** Pause before finalizing using a press-and-hold `HoldButton` to approve or request up to **3 revisions** (`queue.Queue` + stale-revision lock + 30-minute timeout), or toggle review off for autonomous completion.
-* **Real-Time SSE Streaming & Failover:** Refreshing or reconnecting reloads state from SQLite and resumes numbered live events via `Last-Event-ID`, with automatic Gemini → Groq failover (`OPEN_AI` `config_list`) when `FALLBACK_LLM_API_KEY` is configured.
-* **Crash Recovery & Guardrails:** Partial unique SQLite index enforces one active run at a time, startup recovery marks interrupted runs failed safely, and API keys never enter `os.environ` or logs.
+* **Lossless SSE Streaming & Failover:** Refreshing or reconnecting snapshots the live `Last-Event-ID` cursor before reading SQLite so no concurrent events are skipped on resume, with automatic Gemini → Groq failover (`OPEN_AI` `config_list`) when `FALLBACK_LLM_API_KEY` is configured.
+* **Verified Execution & Guardrails:** Stage 1 & 2 require actual Python execution before completing, prompt templates preserve `{tickers}` placeholders cleanly on load, headline rules forbid inferred sentiment, a partial unique SQLite index permits one active run at a time (with CLI `--recover-interrupted` opt-in), and API keys never enter `os.environ` or logs.
 
 ## Architecture
 
@@ -169,7 +169,7 @@ Select **NVDA, TSLA (30 days)** from **Run history** (or visit the `#run=<id>` U
 ├── docs/                    # Specifications (PRD, DESIGN, ARCHITECTURE, DATABASE, API, VIVA_NOTES) & demo run
 ├── scripts/                 # check.ps1, dev.ps1, seed_demo_run.py
 ├── spikes/                  # Phase 0 AutoGen + Gemini smoke tests
-├── tests/                   # 62 offline unit & integration tests (fake LLM clients, temp SQLite DBs)
+├── tests/                   # 65 offline unit & integration tests (fake LLM clients, temp SQLite DBs)
 ├── AGENTS.md                # Repository coding and workflow rules
 ├── pyproject.toml           # Ruff and Mypy configuration
 └── requirements.txt         # Exact pinned Python dependencies

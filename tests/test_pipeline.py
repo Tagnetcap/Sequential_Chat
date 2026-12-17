@@ -16,7 +16,13 @@ import openai
 import pytest
 
 from app.agents import news_tool
-from app.agents.pipeline import PipelineResult, WorkflowInput, _build_llm_config, run_workflow
+from app.agents.pipeline import (
+    PipelineResult,
+    WorkflowInput,
+    _build_llm_config,
+    _cli_main,
+    run_workflow,
+)
 from app.agents.prompts import (
     REPORT_DISCLAIMER,
     STAGE2_REFLECTION_PROMPT,
@@ -299,13 +305,18 @@ def test_empty_stage1_summary_fails_run_and_keeps_later_stages_pending(tmp_path:
 def test_empty_stage2_reflection_summary_fails_stage2_preserving_stage1(tmp_path: Path) -> None:
     def responder(messages: list[dict[str, Any]]) -> str:
         sys_prompt = _message_role_system(messages)
+        joined = _all_text(messages)
         last_content = str(messages[-1].get("content", ""))
 
         if STAGE2_REFLECTION_PROMPT in last_content:
             return "   "
         if "Financial_Assistant" in sys_prompt:
+            if "exitcode: 0" not in joined:
+                return "```python\nprint('NVDA: $142.50 USD (+12.50%) as of 2026-12-15')\n```"
             return "NVDA: $142.50 USD (+12.50%) as of 2026-12-15. TERMINATE"
         if "Researcher" in sys_prompt:
+            if "exitcode: 0" not in joined:
+                return "```python\nprint('RESEARCH_OK')\n```"
             return "Some raw research output. TERMINATE"
         raise AssertionError("Stage 3 must not run after Stage 2 empty summary")
 
@@ -402,6 +413,8 @@ def test_pipeline_handles_no_news_gracefully(tmp_path: Path) -> None:
             return "No recent news found for NVDA."
 
         if "Financial_Assistant" in sys_prompt:
+            if "exitcode: 0" not in joined:
+                return "```python\nprint('NVDA: $142.50 USD (+2.00%) as of 2026-12-15')\n```"
             return "NVDA: $142.50 USD (+2.00%) as of 2026-12-15. TERMINATE"
 
         if "Researcher" in sys_prompt:
@@ -542,12 +555,17 @@ def test_build_llm_config_and_automatic_fallback_on_rate_limit(
 
     def fallback_responder(messages: list[dict[str, Any]]) -> str:
         sys_prompt = _message_role_system(messages)
+        joined = _all_text(messages)
         last_content = str(messages[-1].get("content", ""))
         if STAGE2_REFLECTION_PROMPT in last_content:
             return "NVDA rose +5.0% on Groq fallback."
         if "Financial_Assistant" in sys_prompt:
+            if "exitcode: 0" not in joined:
+                return "```python\nprint('NVDA: $140.00 USD (+5.0%) as of 2026-12-15')\n```"
             return "NVDA: $140.00 USD (+5.0%) as of 2026-12-15. TERMINATE"
         if "Researcher" in sys_prompt:
+            if "exitcode: 0" not in joined:
+                return "```python\nprint('GROQ_NEWS_OK')\n```"
             return "Groq fallback verified news for NVDA. TERMINATE"
         if "Writer" in sys_prompt:
             return "# Fallback Report\n\nNVDA gained +5.0%."
@@ -593,3 +611,47 @@ def test_build_llm_config_and_automatic_fallback_on_rate_limit(
     assert saved is not None
     assert saved.status == "completed"
     assert all(stage.status == "completed" for stage in saved.stages)
+
+
+def test_stage1_without_code_execution_fails_with_code_failed(tmp_path: Path) -> None:
+    def responder(messages: list[dict[str, Any]]) -> str:
+        sys_prompt = _message_role_system(messages)
+        if "Financial_Assistant" in sys_prompt:
+            return "NVDA: $142.50 USD (+12.50%) as of 2026-12-15. TERMINATE"
+        raise AssertionError("Stage 2 must not run when Stage 1 skips Python execution")
+
+    result, repo, recorder = _run_offline_pipeline(tmp_path, responder)
+
+    assert result.status == "failed"
+    assert result.error_code == "code_failed"
+    saved = repo.get_run(result.run_id)
+    assert saved is not None
+    assert saved.status == "failed"
+    assert saved.stages[0].status == "failed"
+    assert saved.stages[0].error_code == "code_failed"
+    assert saved.stages[1].status == "pending"
+    assert saved.stages[2].status == "pending"
+    assert recorder.events[-1].event_type == "run_failed"
+    assert recorder.events[-1].data["code"] == "code_failed"
+
+
+def test_cli_main_does_not_fail_active_web_run_without_flag(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = tmp_path / "live.db"
+    repo = WorkflowRepository(db_path=db_path)
+    repo.init_db()
+    active_run = repo.create_run(
+        title="NVDA (30 days)",
+        inputs={"tickers": ["NVDA"], "timeframe_days": 30, "instructions": "", "prompts": {}},
+        hitl_enabled=False,
+    )
+
+    monkeypatch.setattr("sys.argv", ["pipeline.py", "--tickers", "AAPL", "--db-path", str(db_path)])
+    exit_code = _cli_main()
+
+    assert exit_code == 1
+    reloaded = repo.get_run(active_run.id)
+    assert reloaded is not None
+    assert reloaded.status == "running"

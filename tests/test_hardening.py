@@ -28,7 +28,8 @@ from app.agents.prompts import REPORT_DISCLAIMER, build_stage_prompts
 from app.config import Settings, load_settings
 from app.db import WorkflowRepository
 from app.main import create_app
-from app.services.recorder import RunRecorder
+from app.services.recorder import RecordedEvent, RunRecorder
+from app.services.run_manager import RunManager, _RunSession
 from scripts.seed_demo_run import seed_demo_run
 
 
@@ -347,3 +348,35 @@ def test_seed_demo_run_persists_backup_and_is_idempotent(tmp_path: Path) -> None
     assert saved.stages[0].carryover_summary
     assert saved.stages[1].carryover_summary
     assert saved.stages[2].carryover_summary is None
+
+
+def test_get_run_with_last_event_id_snapshots_cursor_before_db_read(tmp_path: Path) -> None:
+    db_path = tmp_path / "cursor.db"
+    repo = WorkflowRepository(db_path=db_path)
+    repo.init_db()
+    run = repo.create_run(
+        title="NVDA (30 days)",
+        inputs={"tickers": ["NVDA"], "timeframe_days": 30, "instructions": "", "prompts": {}},
+        hitl_enabled=False,
+    )
+    settings = Settings(llm_api_key="test-key", app_port=8000, code_timeout_seconds=10)
+    manager = RunManager(repository=repo, settings=settings, workspace_root=tmp_path / "ws")
+
+    session = _RunSession(run_id=run.id)
+    session.publish(RecordedEvent(event_id=1, event_type="stage_status", data={"stage_number": 1}))
+    manager._sessions[run.id] = session
+
+    original_get_run = repo.get_run
+
+    def concurrent_get_run(run_id: str) -> Any:
+        snapshot = original_get_run(run_id)
+        session.publish(RecordedEvent(event_id=2, event_type="message", data={"seq": 1}))
+        return snapshot
+
+    repo.get_run = concurrent_get_run  # type: ignore[method-assign]
+    result = manager.get_run_with_last_event_id(run.id)
+
+    assert result is not None
+    loaded_run, cursor = result
+    assert loaded_run.id == run.id
+    assert cursor == 1

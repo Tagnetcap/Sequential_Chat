@@ -44,7 +44,7 @@ from app.agents.prompts import (
     ensure_report_disclaimer,
 )
 from app.config import BASE_DIR, Settings, load_settings
-from app.db import WorkflowRepository
+from app.db import ActiveRunExistsError, WorkflowRepository
 from app.services.recorder import RunRecorder
 
 logger = logging.getLogger(__name__)
@@ -523,6 +523,15 @@ def run_workflow(
                     "Stage 1 produced an empty summary.",
                     stage_number=1,
                 )
+            if executor.executions_count == 0:
+                raise PipelineError(
+                    "code_failed",
+                    (
+                        "Stage 1 did not execute Python code to fetch market data. "
+                        "Inspect the transcript for details."
+                    ),
+                    stage_number=1,
+                )
             _record_stage_models(1, recipient)
             recorder.record_summary(1, summary)
             recorder.complete_stage(1)
@@ -540,6 +549,15 @@ def run_workflow(
                 raise PipelineError(
                     "code_failed",
                     "Stage 2 code execution failed. Inspect the transcript for details.",
+                    stage_number=2,
+                )
+            if executor.executions_count == 0:
+                raise PipelineError(
+                    "code_failed",
+                    (
+                        "Stage 2 did not execute Python code to fetch news. "
+                        "Inspect the transcript for details."
+                    ),
                     stage_number=2,
                 )
             msg_list = recipient.chat_messages_for_summary(sender)
@@ -654,26 +672,40 @@ def _cli_main() -> int:
     parser.add_argument("--timeframe", type=int, default=30, help="Lookback window in days")
     parser.add_argument("--instructions", default="", help="Optional writer instructions")
     parser.add_argument("--db-path", default=None, help="Optional SQLite DB path override")
+    parser.add_argument(
+        "--recover-interrupted",
+        action="store_true",
+        help="Mark any stale running/waiting_input runs in the DB as failed before starting.",
+    )
     args = parser.parse_args()
 
     settings = load_settings()
     db_path = Path(args.db_path) if args.db_path else None
     repo = WorkflowRepository(db_path=db_path)
     repo.init_db()
-    repo.recover_interrupted_runs()
+    if args.recover_interrupted:
+        repo.recover_interrupted_runs()
 
     tickers = [part.strip() for part in args.tickers.split(",") if part.strip()]
     prompts = build_stage_prompts(tickers, args.timeframe, instructions=args.instructions)
-    run = repo.create_run(
-        title=f"{', '.join(t.upper() for t in tickers)} ({args.timeframe} days)",
-        inputs={
-            "tickers": [t.upper() for t in tickers],
-            "timeframe_days": args.timeframe,
-            "instructions": args.instructions,
-            "prompts": prompts,
-        },
-        hitl_enabled=False,
-    )
+    try:
+        run = repo.create_run(
+            title=f"{', '.join(t.upper() for t in tickers)} ({args.timeframe} days)",
+            inputs={
+                "tickers": [t.upper() for t in tickers],
+                "timeframe_days": args.timeframe,
+                "instructions": args.instructions,
+                "prompts": prompts,
+            },
+            hitl_enabled=False,
+        )
+    except ActiveRunExistsError:
+        print(
+            "Error: Another workflow run is currently active in the database. "
+            "Wait for it to finish, pass --db-path for an isolated database, or "
+            "pass --recover-interrupted if a previous process crashed."
+        )
+        return 1
     recorder = RunRecorder(repo, run.id, redact_fn=settings.redact_secret)
     result = run_workflow(
         run_id=run.id,

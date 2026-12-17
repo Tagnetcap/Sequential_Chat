@@ -212,13 +212,15 @@ class RunManager:
         return len(deleted_ids)
 
     def get_run_with_last_event_id(self, run_id: str) -> tuple[RunRecord, int] | None:
-        """Return a persisted run along with its latest live event ID (0 if none)."""
+        """Return a persisted run along with a pre-read live event cursor (0 if none)."""
+        with self._lock:
+            session = self._sessions.get(run_id)
+        # Snapshot the event cursor before reading SQLite so concurrent commits
+        # published during get_run() are replayed rather than skipped on SSE resume.
+        last_event_id = session.last_event_id if session is not None else 0
         run = self._repository.get_run(run_id)
         if run is None:
             return None
-        with self._lock:
-            session = self._sessions.get(run_id)
-        last_event_id = session.last_event_id if session is not None else 0
         return run, last_event_id
 
     def start_run(

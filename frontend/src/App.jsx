@@ -391,6 +391,30 @@ export default function App() {
     [announce, closeEventStream, refreshHistory],
   );
 
+  function resolveEditablePrompts(inputs, fallbackPrompts) {
+    const base = {
+      stage1: fallbackPrompts?.stage1 || "",
+      stage2: fallbackPrompts?.stage2 || "",
+      stage3: fallbackPrompts?.stage3 || "",
+    };
+    if (!inputs?.prompts) {
+      return base;
+    }
+    const tickersCsv = Array.isArray(inputs.tickers) ? inputs.tickers.join(", ") : "";
+    const days = String(inputs.timeframe_days || 30);
+    const resolved = {};
+    for (const key of ["stage1", "stage2", "stage3"]) {
+      const saved = String(inputs.prompts[key] || "").trim();
+      const tpl = base[key];
+      const renderedDefault = tpl
+        .replace(/\{tickers\}/g, tickersCsv)
+        .replace(/\{timeframe_days\}/g, days)
+        .trim();
+      resolved[key] = !saved || saved === renderedDefault ? tpl : saved;
+    }
+    return resolved;
+  }
+
   const populateFormFromInputs = useCallback(
     (inputs, nextHitl = null, fallbackPrompts = defaultPrompts) => {
       setTickers(Array.isArray(inputs?.tickers) ? [...inputs.tickers] : []);
@@ -400,13 +424,7 @@ export default function App() {
       if (nextHitl !== null) {
         setHitlEnabled(Boolean(nextHitl));
       }
-      if (inputs?.prompts) {
-        setPrompts({
-          stage1: inputs.prompts.stage1 || fallbackPrompts.stage1,
-          stage2: inputs.prompts.stage2 || fallbackPrompts.stage2,
-          stage3: inputs.prompts.stage3 || fallbackPrompts.stage3,
-        });
-      }
+      setPrompts(resolveEditablePrompts(inputs, fallbackPrompts));
       setErrors({ tickers: "", timeframe: "", instructions: "", prompts: "" });
     },
     [defaultPrompts],
@@ -696,13 +714,18 @@ export default function App() {
 
   const handleRetryRun = (failedRun) => {
     const inputs = failedRun.inputs || {};
+    const resolvedPrompts = resolveEditablePrompts(inputs, defaultPrompts);
+    const promptsUnchanged =
+      resolvedPrompts.stage1 === defaultPrompts.stage1 &&
+      resolvedPrompts.stage2 === defaultPrompts.stage2 &&
+      resolvedPrompts.stage3 === defaultPrompts.stage3;
     populateFormFromInputs(inputs, failedRun.hitl_enabled);
     void launchRun({
       tickers: inputs.tickers || [],
       timeframe_days: inputs.timeframe_days || 30,
       instructions: inputs.instructions || "",
       hitl_enabled: Boolean(failedRun.hitl_enabled),
-      prompts: inputs.prompts || null,
+      prompts: promptsUnchanged ? null : resolvedPrompts,
     });
   };
 
