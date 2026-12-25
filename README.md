@@ -209,3 +209,4 @@ Or run individually:
 * [`docs/API.md`](docs/API.md) — HTTP contracts, SSE event schema, and error codes
 * [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) — Phased implementation roadmap
 * [`docs/VIVA_NOTES.md`](docs/VIVA_NOTES.md) — Architecture walkthrough, carryover & risk Q&A, demo script
+* [`docs/PROJECT_LOG.md`](docs/PROJECT_LOG.md) — Chronological engineering log, problems & verified fixes, and test history
